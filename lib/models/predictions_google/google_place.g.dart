@@ -16,7 +16,8 @@ GooglePlaceDto _$GooglePlaceDtoFromJson(Map<String, dynamic> json) =>
       displayName: json['displayName'] == null
           ? null
           : GoogleDisplayName.fromJson(
-              json['displayName'] as Map<String, dynamic>),
+              json['displayName'] as Map<String, dynamic>,
+            ),
     );
 
 Map<String, dynamic> _$GooglePlaceDtoToJson(GooglePlaceDto instance) =>

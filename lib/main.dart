@@ -1,116 +1,74 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/config/constants.dart';
-import 'package:wakepoint/controller/location_provider.dart';
-import 'package:wakepoint/controller/settings_provider.dart';
 import 'package:wakepoint/pages/home_screen.dart';
 import 'package:wakepoint/pages/permission_screen.dart';
-import 'package:wakepoint/services/location_service.dart';
+import 'package:wakepoint/providers/app_providers.dart';
+import 'package:wakepoint/providers/permissions/permission_notifier.dart';
+import 'package:wakepoint/providers/settings/settings_notifier.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await FlutterDisplayMode.setHighRefreshRate();
-  runApp(const MyApp());
+  try {
+    await FlutterDisplayMode.setHighRefreshRate();
+  } catch (_) {
+    // Not supported on every platform (e.g. iOS). Safe to ignore.
+  }
+
+  final prefs = await SharedPreferences.getInstance();
+
+  runApp(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      child: const MyApp(),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
-  // Loads Prefs AND Checks Permissions
-  Future<Map<String, dynamic>> _initApp() async {
-    // 1. Load Preferences
-    final prefs = await SharedPreferences.getInstance();
-
-    // 2. Check Permissions Directly
-    // Location
-    final locStatus = await Geolocator.checkPermission();
-    final hasLocation = locStatus == LocationPermission.always;
-
-    // Notification
-    final hasNotification = await Permission.notification.isGranted;
-
-    final allGranted = hasLocation && hasNotification;
-
-    return {
-      'prefs': prefs,
-      'isAuthorized': allGranted,
-    };
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<Map<String, dynamic>>(
-      future: _initApp(),
-      builder: (context, snapshot) {
-        // Show splash/loading while checking
-        if (!snapshot.hasData) {
-          return const MaterialApp(
-            home: Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            ),
-          );
-        }
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsNotifierProvider);
+    final permissions = ref.watch(permissionNotifierProvider);
 
-        final prefs = snapshot.data!['prefs'] as SharedPreferences;
-        final isAuthorized = snapshot.data!['isAuthorized'] as bool;
-
-        return MultiProvider(
-          providers: [
-            ChangeNotifierProvider(
-                create: (context) => SettingsProvider(prefs)),
-            // Note: LocationProvider depends on SettingsProvider,
-            // so often it's better to use ProxyProvider, but if your
-            // current setup works, keep it.
-            ChangeNotifierProxyProvider<SettingsProvider, LocationProvider>(
-              create: (ctx) => LocationProvider(
-                  Provider.of<SettingsProvider>(ctx, listen: false),
-                  LocationService()),
-              update: (ctx, settings, prev) =>
-                  prev ?? LocationProvider(settings, LocationService()),
-            ),
-          ],
-          child: MainApp(isAuthorized: isAuthorized),
-        );
-      },
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.values[settings.theme.index],
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF087E8B),
+          brightness: Brightness.light,
+        ),
+        fontFamily: kDefaultFont,
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        fontFamily: kDefaultFont,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF43C6B5),
+          brightness: Brightness.dark,
+        ),
+      ),
+      home: permissions.when(
+        loading: () => const _SplashScreen(),
+        error: (error, stackTrace) => const PermissionScreen(),
+        data: (state) =>
+            state.isAuthorized ? const HomeScreen() : const PermissionScreen(),
+      ),
     );
   }
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key, required this.isAuthorized});
-
-  final bool isAuthorized;
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SettingsProvider>(
-      builder: (context, settingsProvider, child) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.values[settingsProvider.theme.index],
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF087E8B),
-              brightness: Brightness.light,
-            ),
-            fontFamily: kDefaultFont,
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            fontFamily: kDefaultFont,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF43C6B5),
-              brightness: Brightness.dark,
-            ),
-          ),
-          home: isAuthorized ? const HomeScreen() : const PermissionScreen(),
-        );
-      },
-    );
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }

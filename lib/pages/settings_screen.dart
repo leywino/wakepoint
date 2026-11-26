@@ -1,18 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:provider/provider.dart';
-import 'package:wakepoint/controller/settings_provider.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/providers/settings/settings_notifier.dart';
+import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/utils/unit_converter.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen>
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with WidgetsBindingObserver {
   bool _overlayGranted = false;
   bool _batteryGranted = false;
@@ -49,13 +50,17 @@ class _SettingsScreenState extends State<SettingsScreen>
     });
   }
 
-  Future<void> _requestOverlayPermission(VoidCallback onGranted) async {
+  Future<void> _requestOverlayPermission() async {
     final status = await Permission.systemAlertWindow.request();
 
     if (!mounted) return;
     setState(() => _overlayGranted = status.isGranted);
 
-    if (status.isGranted) onGranted.call();
+    if (status.isGranted) {
+      await ref
+          .read(settingsNotifierProvider.notifier)
+          .setUseOverlayAlarmFeature(true);
+    }
   }
 
   Future<void> _requestBatteryPermission() async {
@@ -66,35 +71,33 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final settingsProvider = Provider.of<SettingsProvider>(context);
+    final settings = ref.watch(settingsNotifierProvider);
+    final notifier = ref.read(settingsNotifierProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(),
       body: ListView(
-        physics: BouncingScrollPhysics(),
+        physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.all(s16),
         children: [
-          _SettingsHeader(title: sectionSettings),
+          const _SettingsHeader(title: sectionSettings),
           verticalSpaceMedium,
-          SettingsSectionTitle(title: sectionGeneral),
-          _buildThemeSelection(settingsProvider),
-          _buildUnitSystemSelection(settingsProvider),
+          const SettingsSectionTitle(title: sectionGeneral),
+          _buildThemeSelection(settings, notifier),
+          _buildUnitSystemSelection(settings, notifier),
           verticalSpaceMedium,
-          SettingsSectionTitle(title: sectionTracking),
-          _buildTrackingSettings(settingsProvider),
+          const SettingsSectionTitle(title: sectionTracking),
+          _buildTrackingSettings(settings, notifier),
           verticalSpaceMedium,
-          SettingsSectionTitle(title: sectionAlarm),
-          _AlarmSettingsSection(
-            settingsProvider: settingsProvider,
-            overlayGranted: _overlayGranted,
-          ),
+          const SettingsSectionTitle(title: sectionAlarm),
+          _AlarmSettingsSection(overlayGranted: _overlayGranted),
           verticalSpaceMedium,
-          SettingsSectionTitle(title: sectionNotifications),
-          _buildNotificationSettings(settingsProvider),
+          const SettingsSectionTitle(title: sectionNotifications),
+          _buildNotificationSettings(settings, notifier),
           verticalSpaceMedium,
           if (!_overlayGranted || !_batteryGranted) ...[
-            SettingsSectionTitle(title: sectionPermissions),
-            _buildPermissionSettings(settingsProvider),
+            const SettingsSectionTitle(title: sectionPermissions),
+            _buildPermissionSettings(),
             verticalSpaceMedium,
           ],
         ],
@@ -102,20 +105,23 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildThemeSelection(SettingsProvider settingsProvider) {
+  Widget _buildThemeSelection(
+    SettingsState settings,
+    SettingsNotifier notifier,
+  ) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.color_lens),
       title: const Text(labelTheme),
       subtitle: Text(
-        _getThemeName(settingsProvider.theme),
+        _getThemeName(settings.theme),
         style: const TextStyle(fontWeight: FontWeight.bold),
       ),
-      onTap: () => _showThemeDialog(settingsProvider),
+      onTap: () => _showThemeDialog(settings, notifier),
     );
   }
 
-  void _showThemeDialog(SettingsProvider settingsProvider) {
+  void _showThemeDialog(SettingsState settings, SettingsNotifier notifier) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -131,9 +137,23 @@ class _SettingsScreenState extends State<SettingsScreen>
               child: Text(titleSelectTheme, style: TextStyle(fontSize: s18)),
             ),
             _buildThemeOption(
-                settingsProvider, AppTheme.system, valSystemDefault),
-            _buildThemeOption(settingsProvider, AppTheme.light, valLightMode),
-            _buildThemeOption(settingsProvider, AppTheme.dark, valDarkMode),
+              notifier,
+              settings.theme,
+              AppTheme.system,
+              valSystemDefault,
+            ),
+            _buildThemeOption(
+              notifier,
+              settings.theme,
+              AppTheme.light,
+              valLightMode,
+            ),
+            _buildThemeOption(
+              notifier,
+              settings.theme,
+              AppTheme.dark,
+              valDarkMode,
+            ),
             sizedBoxH10,
           ],
         );
@@ -142,19 +162,20 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildThemeOption(
-      SettingsProvider settingsProvider, AppTheme value, String label) {
+    SettingsNotifier notifier,
+    AppTheme current,
+    AppTheme value,
+    String label,
+  ) {
     return RadioGroup<AppTheme>(
-      groupValue: settingsProvider.theme,
+      groupValue: current,
       onChanged: (newTheme) {
         if (newTheme != null) {
-          settingsProvider.theme = newTheme;
+          notifier.setTheme(newTheme);
           Navigator.pop(context);
         }
       },
-      child: RadioListTile<AppTheme>(
-        title: Text(label),
-        value: value,
-      ),
+      child: RadioListTile<AppTheme>(title: Text(label), value: value),
     );
   }
 
@@ -169,13 +190,16 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
-  Widget _buildUnitSystemSelection(SettingsProvider settingsProvider) {
+  Widget _buildUnitSystemSelection(
+    SettingsState settings,
+    SettingsNotifier notifier,
+  ) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.straighten),
       title: const Text(labelUnitSystem),
       trailing: DropdownButton<UnitSystem>(
-        value: settingsProvider.preferredUnitSystem,
+        value: settings.preferredUnitSystem,
         items: UnitSystem.values.map((system) {
           return DropdownMenuItem(
             value: system,
@@ -184,14 +208,17 @@ class _SettingsScreenState extends State<SettingsScreen>
         }).toList(),
         onChanged: (newSystem) {
           if (newSystem != null) {
-            settingsProvider.preferredUnitSystem = newSystem;
+            notifier.setPreferredUnitSystem(newSystem);
           }
         },
       ),
     );
   }
 
-  Widget _buildTrackingSettings(SettingsProvider settingsProvider) {
+  Widget _buildTrackingSettings(
+    SettingsState settings,
+    SettingsNotifier notifier,
+  ) {
     return Column(
       children: [
         SwitchListTile(
@@ -199,9 +226,9 @@ class _SettingsScreenState extends State<SettingsScreen>
           secondary: const Icon(Icons.notifications_active_outlined),
           title: const Text(labelNotifyWhenNearby),
           subtitle: const Text(descNotifyWhenNearby),
-          value: settingsProvider.isNotificationThresholdEnabled,
+          value: settings.isNotificationThresholdEnabled,
           onChanged: (value) {
-            settingsProvider.isNotificationThresholdEnabled = value;
+            notifier.setIsNotificationThresholdEnabled(value);
           },
         ),
         ListTile(
@@ -209,23 +236,22 @@ class _SettingsScreenState extends State<SettingsScreen>
           leading: const Icon(Icons.radar_rounded),
           title: const Text(labelTrackingRadius),
           trailing: DropdownButton<double>(
-            value: settingsProvider.notificationDistanceThresholdKm,
+            value: settings.notificationDistanceThresholdKm,
             items: kcDistanceNumberList.map((distance) {
               return DropdownMenuItem<double>(
                 value: distance,
                 child: Text(
                   UnitConverter.formatThresholdForDisplay(
                     distance,
-                    settingsProvider.preferredUnitSystem,
+                    settings.preferredUnitSystem,
                   ),
                 ),
               );
             }).toList(),
-            onChanged: settingsProvider.isNotificationThresholdEnabled
+            onChanged: settings.isNotificationThresholdEnabled
                 ? (newValue) {
                     if (newValue != null) {
-                      settingsProvider.notificationDistanceThresholdKm =
-                          newValue;
+                      notifier.setNotificationDistanceThresholdKm(newValue);
                     }
                   }
                 : null,
@@ -235,14 +261,16 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildNotificationSettings(SettingsProvider settingsProvider) {
+  Widget _buildNotificationSettings(
+    SettingsState settings,
+    SettingsNotifier notifier,
+  ) {
     return Column(
       children: [
         SettingsSwitchTile(
           title: labelPersistentNotification,
-          value: settingsProvider.enablePersistentNotification,
-          onChanged: (value) =>
-              settingsProvider.enablePersistentNotification = value,
+          value: settings.enablePersistentNotification,
+          onChanged: (value) => notifier.setEnablePersistentNotification(value),
           icon: Icons.push_pin,
           subtitle: descEnablePersistent,
         ),
@@ -250,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildPermissionSettings(SettingsProvider settingsProvider) {
+  Widget _buildPermissionSettings() {
     return Column(
       children: [
         if (!_overlayGranted)
@@ -260,13 +288,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             title: const Text(permOverlay),
             subtitle: const Text(msgOverlayNeededForAlerts),
             trailing: ElevatedButton(
-              onPressed: () {
-                _requestOverlayPermission(
-                  () {
-                    settingsProvider.useOverlayAlarmFeature = true;
-                  },
-                );
-              },
+              onPressed: _requestOverlayPermission,
               child: const Text(btnGrant),
             ),
           ),
@@ -288,10 +310,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 }
 
 class SettingsSectionTitle extends StatelessWidget {
-  const SettingsSectionTitle({
-    super.key,
-    required this.title,
-  });
+  const SettingsSectionTitle({super.key, required this.title});
 
   final String title;
 
@@ -312,9 +331,7 @@ class SettingsSectionTitle extends StatelessWidget {
 }
 
 class _SettingsHeader extends StatelessWidget {
-  const _SettingsHeader({
-    required this.title,
-  });
+  const _SettingsHeader({required this.title});
 
   final String title;
 
@@ -332,64 +349,63 @@ class _SettingsHeader extends StatelessWidget {
   }
 }
 
-class _AlarmSettingsSection extends StatelessWidget {
-  final SettingsProvider settingsProvider;
+class _AlarmSettingsSection extends ConsumerWidget {
+  const _AlarmSettingsSection({required this.overlayGranted});
+
   final bool overlayGranted;
 
-  const _AlarmSettingsSection({
-    required this.settingsProvider,
-    required this.overlayGranted,
-  });
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsNotifierProvider);
+    final notifier = ref.read(settingsNotifierProvider.notifier);
+
     return Column(
       children: [
         SettingsSwitchTile(
           title: labelVibration,
           icon: Icons.vibration,
-          value: settingsProvider.enableAlarmVibration,
-          onChanged: (value) => settingsProvider.enableAlarmVibration = value,
+          value: settings.enableAlarmVibration,
+          onChanged: notifier.setEnableAlarmVibration,
         ),
         SettingsSwitchTile(
           title: labelUseOverlayAlarm,
           subtitle: msgOverlayRequired,
           icon: Icons.layers,
           disabled: !overlayGranted,
-          value: settingsProvider.useOverlayAlarmFeature,
-          onChanged: overlayGranted
-              ? (value) => settingsProvider.useOverlayAlarmFeature = value
-              : null,
+          value: settings.useOverlayAlarmFeature,
+          onChanged: overlayGranted ? notifier.setUseOverlayAlarmFeature : null,
         ),
         SettingsDropdownTile(
           title: labelAlarmSound,
           icon: Icons.music_note,
-          value: _getAlarmSoundLabel(settingsProvider.alarmSoundType),
+          value: _getAlarmSoundLabel(settings.alarmSoundType),
           options: [
             _getAlarmSoundLabel(AlarmSoundType.ringtone),
             _getAlarmSoundLabel(AlarmSoundType.alarm),
           ],
           onChanged: (value) {
             if (value != null) {
-              settingsProvider.alarmSoundType =
-                  _getAlarmSoundTypeFromString(value);
+              notifier.setAlarmSoundType(_getAlarmSoundTypeFromString(value));
             }
           },
         ),
-        _buildAlarmDurationDropdownRow(),
+        _buildAlarmDurationDropdownRow(settings, notifier),
       ],
     );
   }
 
-  Widget _buildAlarmDurationDropdownRow() {
-    final isDisabled = !settingsProvider.useOverlayAlarmFeature;
+  Widget _buildAlarmDurationDropdownRow(
+    SettingsState settings,
+    SettingsNotifier notifier,
+  ) {
+    final isDisabled = !settings.useOverlayAlarmFeature;
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.timer_outlined),
       title: const Text(labelAlarmDuration),
       trailing: DropdownButton<int>(
-        value: settingsProvider.alarmPlaybackDurationSeconds,
+        value: settings.alarmPlaybackDurationSeconds,
         items: const [
           DropdownMenuItem(
             value: alarmDurationDismissed,
@@ -416,7 +432,7 @@ class _AlarmSettingsSection extends StatelessWidget {
             ? null
             : (value) {
                 if (value != null) {
-                  settingsProvider.alarmPlaybackDurationSeconds = value;
+                  notifier.setAlarmPlaybackDurationSeconds(value);
                 }
               },
       ),

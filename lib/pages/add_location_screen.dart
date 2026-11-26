@@ -1,12 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:provider/provider.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/controller/google_search_provider.dart';
-import 'package:wakepoint/controller/location_provider.dart';
 import 'package:wakepoint/models/location_model.dart';
+import 'package:wakepoint/providers/location/location_notifier.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:wakepoint/models/place.dart';
 import 'package:wakepoint/widgets/auto_complete_textfield.dart';
@@ -16,7 +16,7 @@ import 'package:wakepoint/widgets/map_widget.dart';
 const String _logTag = 'AddLocationScreen';
 void logHere(String message) => log(message, tag: _logTag);
 
-class AddLocationScreen extends StatefulWidget {
+class AddLocationScreen extends ConsumerStatefulWidget {
   const AddLocationScreen({
     super.key,
     required this.initialPosition,
@@ -27,13 +27,13 @@ class AddLocationScreen extends StatefulWidget {
   final LocationModel? locationToEdit;
 
   @override
-  State<AddLocationScreen> createState() => _AddLocationScreenState();
+  ConsumerState<AddLocationScreen> createState() => _AddLocationScreenState();
 }
 
-class _AddLocationScreenState extends State<AddLocationScreen> {
+class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
   final TextEditingController _searchController = TextEditingController();
   GoogleMapController? _mapController;
-  final Geocoding _geocoding = Geocoding();
+  late final Geocoding _geocoding = Geocoding();
   LatLng? _selectedLatLng;
   String? _selectedLocationName;
   double _radius = 150;
@@ -47,7 +47,8 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
 
     _mapController?.animateCamera(CameraUpdate.newLatLng(latLng));
     logHere(
-        'Updated location: $name at ${latLng.latitude}, ${latLng.longitude}');
+      'Updated location: $name at ${latLng.latitude}, ${latLng.longitude}',
+    );
   }
 
   Future<String> _reverseGeocode(double lat, double lng) async {
@@ -77,29 +78,31 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
     }
   }
 
-  void _saveLocation(String finalName) {
-    final provider = Provider.of<LocationProvider>(context, listen: false);
+  Future<void> _saveLocation(String finalName) async {
+    final notifier = ref.read(locationNotifierProvider.notifier);
 
     final newLocation = LocationModel(
-      name: finalName, // Use the name from the dialog
+      name: finalName,
       latitude: _selectedLatLng!.latitude,
       longitude: _selectedLatLng!.longitude,
       isEnabled: widget.locationToEdit?.isEnabled ?? true,
       radius: _radius,
-      createdAt: DateTime.now(),
+      // Preserve the original creation time when editing so the trip id
+      // stays stable. New destinations get their id from the notifier.
+      createdAt: widget.locationToEdit?.createdAt,
     );
 
     if (widget.locationToEdit != null) {
-      // Note: We use _originalCreatedAt to find the item to edit
-      provider.editLocation(_originalCreatedAt!, newLocation);
+      await notifier.editLocation(_originalCreatedAt!, newLocation);
       logHere('Location updated: $finalName');
       Fluttertoast.showToast(msg: msgLocationUpdated);
     } else {
-      provider.addLocation(newLocation);
+      await notifier.addLocation(newLocation);
       logHere('Location added: $finalName');
       Fluttertoast.showToast(msg: msgLocationAdded);
     }
 
+    if (!mounted) return;
     Navigator.pop(context);
   }
 
@@ -108,14 +111,20 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
       _selectedLocationName = widget.locationToEdit!.name;
       // _searchController.text = _selectedLocationName!;
       _selectedLatLng = LatLng(
-          widget.locationToEdit!.latitude, widget.locationToEdit!.longitude);
+        widget.locationToEdit!.latitude,
+        widget.locationToEdit!.longitude,
+      );
       _radius = widget.locationToEdit!.radius;
       _originalCreatedAt = widget.locationToEdit!.createdAt;
     } else {
       _selectedLatLng = LatLng(
-          widget.initialPosition.latitude, widget.initialPosition.longitude);
-      _reverseGeocode(_selectedLatLng!.latitude, _selectedLatLng!.longitude)
-          .then((name) {
+        widget.initialPosition.latitude,
+        widget.initialPosition.longitude,
+      );
+      _reverseGeocode(
+        _selectedLatLng!.latitude,
+        _selectedLatLng!.longitude,
+      ).then((name) {
         setState(() {
           _selectedLocationName = name;
           // _searchController.text = name;
@@ -145,10 +154,11 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-              widget.locationToEdit != null
-                  ? labelEditLocation
-                  : labelAddLocation,
-              style: const TextStyle(fontFamily: kDefaultFont)),
+            widget.locationToEdit != null
+                ? labelEditLocation
+                : labelAddLocation,
+            style: const TextStyle(fontFamily: kDefaultFont),
+          ),
           centerTitle: true,
         ),
         body: Column(
@@ -162,8 +172,10 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
                 selectedLatLng: _selectedLatLng,
                 radius: _radius,
                 onTap: (latLng) async {
-                  final name =
-                      await _reverseGeocode(latLng.latitude, latLng.longitude);
+                  final name = await _reverseGeocode(
+                    latLng.latitude,
+                    latLng.longitude,
+                  );
                   await _updateLocation(name, latLng);
                 },
                 onRadiusChanged: (radius) {
@@ -195,17 +207,23 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
         longitude: widget.initialPosition.longitude,
         decoration: InputDecoration(
           hintText: hintEnterPlace,
-          hintStyle:
-              TextStyle(fontFamily: kDefaultFont, color: theme.hintColor),
+          hintStyle: TextStyle(
+            fontFamily: kDefaultFont,
+            color: theme.hintColor,
+          ),
           filled: true,
           fillColor: theme.cardColor,
           prefixIcon: const Icon(Icons.search),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: s16, vertical: s12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: s16,
+            vertical: s12,
+          ),
         ),
         onPlaceSelected: (Place place) async {
-          final latLng =
-              LatLng(place.latitude.toDouble(), place.longitude.toDouble());
+          final latLng = LatLng(
+            place.latitude.toDouble(),
+            place.longitude.toDouble(),
+          );
           final name = place.name;
           _searchController.text = name;
           await _updateLocation(name, latLng);
@@ -276,7 +294,7 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
                 ? () async {
                     final customName = await _showNameDialog();
                     if (customName != null) {
-                      _saveLocation(customName);
+                      await _saveLocation(customName);
                     }
                   }
                 : null,
@@ -295,10 +313,12 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
               padding: const EdgeInsets.symmetric(vertical: 15),
               backgroundColor: theme.colorScheme.primary,
               foregroundColor: theme.colorScheme.onPrimary,
-              disabledBackgroundColor:
-                  theme.colorScheme.primary.withValues(alpha: 0.3),
-              disabledForegroundColor:
-                  theme.colorScheme.onPrimary.withValues(alpha: 0.5),
+              disabledBackgroundColor: theme.colorScheme.primary.withValues(
+                alpha: 0.3,
+              ),
+              disabledForegroundColor: theme.colorScheme.onPrimary.withValues(
+                alpha: 0.5,
+              ),
             ),
           ),
         ),

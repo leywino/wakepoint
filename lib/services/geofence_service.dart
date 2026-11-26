@@ -2,10 +2,15 @@ import 'package:flutter/services.dart';
 
 /// Bridges the Flutter trip controls to Android's Play Services geofencing API.
 class GeofenceService {
-  static const MethodChannel _channel =
-      MethodChannel('com.leywin.wakepoint/geofencing');
+  static const MethodChannel _channel = MethodChannel(
+    'com.leywin.wakepoint/geofencing',
+  );
 
-  void setEventHandler(Future<void> Function(Map<String, dynamic>) handler) {
+  void setEventHandler(Future<void> Function(Map<String, dynamic>)? handler) {
+    if (handler == null) {
+      _channel.setMethodCallHandler(null);
+      return;
+    }
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'geofenceEvent' && call.arguments is Map) {
         await handler(Map<String, dynamic>.from(call.arguments as Map));

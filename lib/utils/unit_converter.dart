@@ -2,7 +2,7 @@
 
 import 'package:wakepoint/config/constants.dart';
 
-import '../controller/settings_provider.dart';
+import '../providers/settings/settings_state.dart';
 
 class UnitConverter {
   // Conversion constants
@@ -36,7 +36,9 @@ class UnitConverter {
 
   // Helper method to format threshold distance (stored in kilometers)
   static String formatThresholdForDisplay(
-      double kilometers, UnitSystem unitSystem) {
+    double kilometers,
+    UnitSystem unitSystem,
+  ) {
     if (unitSystem == UnitSystem.imperial) {
       double miles = kilometers / _kmPerMile;
       return '${miles.toStringAsFixed(1)} mi';

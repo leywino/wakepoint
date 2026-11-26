@@ -1,31 +1,26 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/config/constants.dart';
-import 'package:wakepoint/controller/settings_provider.dart';
 import 'package:wakepoint/pages/home_screen.dart';
+import 'package:wakepoint/providers/app_providers.dart';
+import 'package:wakepoint/providers/permissions/permission_notifier.dart';
+import 'package:wakepoint/providers/permissions/permission_repository.dart';
+import 'package:wakepoint/providers/permissions/permission_state.dart';
 
-class PermissionScreen extends StatefulWidget {
+class PermissionScreen extends ConsumerStatefulWidget {
   const PermissionScreen({super.key});
 
   @override
-  State<PermissionScreen> createState() => _PermissionScreenState();
+  ConsumerState<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends State<PermissionScreen>
+class _PermissionScreenState extends ConsumerState<PermissionScreen>
     with WidgetsBindingObserver {
-  bool _locationGranted = false;
-  bool _notificationGranted = false;
-  bool _batteryGranted = false;
-  bool _overlayGranted = false;
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checkPermissions();
   }
 
   @override
@@ -36,73 +31,43 @@ class _PermissionScreenState extends State<PermissionScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _checkPermissions();
-  }
-
-  // Check all permissions on screen load
-  Future<void> _checkPermissions() async {
-    _locationGranted =
-        await Geolocator.checkPermission() == LocationPermission.always;
-    _notificationGranted = await Permission.notification.isGranted;
-    _batteryGranted = await Permission.ignoreBatteryOptimizations.isGranted;
-    _overlayGranted = await Permission.systemAlertWindow.isGranted;
-    if (mounted) setState(() {});
-  }
-
-  // Request Location Permission using Geolocator
-  Future<void> _requestLocationPermission() async {
-    final permission = await Geolocator.checkPermission();
-
-    if (permission == LocationPermission.denied) {
-      final newPermission = await Geolocator.requestPermission();
-
-      if (newPermission == LocationPermission.always) {
-        setState(() => _locationGranted = true);
-      } else if (newPermission == LocationPermission.whileInUse) {
-        final alwaysStatus = await Permission.locationAlways.request();
-        if (mounted) setState(() => _locationGranted = alwaysStatus.isGranted);
-      }
-    } else if (permission == LocationPermission.whileInUse) {
-      final alwaysStatus = await Permission.locationAlways.request();
-      if (mounted) setState(() => _locationGranted = alwaysStatus.isGranted);
-    } else if (permission == LocationPermission.deniedForever) {
-      _openAppSettingsDialog(permLocation);
-    } else if (permission == LocationPermission.always) {
-      setState(() => _locationGranted = true);
+    if (state == AppLifecycleState.resumed) {
+      ref.read(permissionNotifierProvider.notifier).refresh();
     }
   }
 
-  // Request Notification Permission
+  Future<void> _requestLocationPermission() async {
+    final result = await ref
+        .read(permissionNotifierProvider.notifier)
+        .requestLocation();
+    if (result == PermissionRequestResult.permanentlyDenied && mounted) {
+      _openAppSettingsDialog(permLocation);
+    }
+  }
+
   Future<void> _requestNotificationPermission() async {
-    final status = await Permission.notification.request();
-    if (status.isGranted) {
-      setState(() => _notificationGranted = true);
-    } else if (status.isPermanentlyDenied) {
+    final result = await ref
+        .read(permissionNotifierProvider.notifier)
+        .requestNotification();
+    if (result == PermissionRequestResult.permanentlyDenied && mounted) {
       _openAppSettingsDialog(permNotification);
     }
   }
 
-  // Request Battery Optimization Permission
   Future<void> _requestBatteryPermission() async {
-    final status = await Permission.ignoreBatteryOptimizations.request();
-    if (status.isGranted) {
-      setState(() => _batteryGranted = true);
-    } else if (status.isPermanentlyDenied) {
+    final result = await ref
+        .read(permissionNotifierProvider.notifier)
+        .requestBatteryOptimization();
+    if (result == PermissionRequestResult.permanentlyDenied && mounted) {
       _openAppSettingsDialog(permBattery);
     }
   }
 
-  // Request Overlay Permission
   Future<void> _requestOverlayPermission() async {
-    final settingsProvider =
-        Provider.of<SettingsProvider>(context, listen: false);
-    final status = await Permission.systemAlertWindow.request();
-    if (status.isGranted) {
-      setState(() {
-        _overlayGranted = true;
-        settingsProvider.useOverlayAlarmFeature = true;
-      });
-    } else if (status.isPermanentlyDenied) {
+    final result = await ref
+        .read(permissionNotifierProvider.notifier)
+        .requestOverlay();
+    if (result == PermissionRequestResult.permanentlyDenied && mounted) {
       _openAppSettingsDialog(permOverlay);
     }
   }
@@ -139,17 +104,22 @@ class _PermissionScreenState extends State<PermissionScreen>
 
   // Save first launch & navigate to home screen
   Future<void> _completeSetup() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setBool('first_launch_completed', true);
     if (mounted) {
       Navigator.pushReplacement(
-          context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMandatoryGranted = _locationGranted && _notificationGranted;
+    final permissions =
+        ref.watch(permissionNotifierProvider).asData?.value ??
+        const PermissionState();
+    final isMandatoryGranted = permissions.isAuthorized;
 
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -158,8 +128,10 @@ class _PermissionScreenState extends State<PermissionScreen>
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: s20, vertical: s24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: s20,
+                  vertical: s24,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -174,13 +146,13 @@ class _PermissionScreenState extends State<PermissionScreen>
                         _buildFlatPermissionTile(
                           permLocation,
                           msgLocationRequired,
-                          _locationGranted,
+                          permissions.locationGranted,
                           _requestLocationPermission,
                         ),
                         _buildFlatPermissionTile(
                           permNotification,
                           msgNotificationRequired,
-                          _notificationGranted,
+                          permissions.notificationGranted,
                           _requestNotificationPermission,
                         ),
                       ],
@@ -193,13 +165,13 @@ class _PermissionScreenState extends State<PermissionScreen>
                         _buildFlatPermissionTile(
                           permBattery,
                           msgBatteryRecommended,
-                          _batteryGranted,
+                          permissions.batteryOptimizationIgnored,
                           _requestBatteryPermission,
                         ),
                         _buildFlatPermissionTile(
                           permOverlay,
                           msgOverlayRecommended,
-                          _overlayGranted,
+                          permissions.overlayGranted,
                           _requestOverlayPermission,
                         ),
                       ],
@@ -218,8 +190,12 @@ class _PermissionScreenState extends State<PermissionScreen>
     );
   }
 
-  Widget _buildFlatPermissionTile(String title, String description,
-      bool isGranted, VoidCallback onPressed) {
+  Widget _buildFlatPermissionTile(
+    String title,
+    String description,
+    bool isGranted,
+    VoidCallback onPressed,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -229,21 +205,22 @@ class _PermissionScreenState extends State<PermissionScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontFamily: kDefaultFont,
-                          fontWeight: FontWeight.w500,
-                        )),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontFamily: kDefaultFont,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
                 const SizedBox(height: 4),
-                Text(description,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontFamily: kDefaultFont,
-                          color: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.color
-                              ?.withValues(alpha: 0.7),
-                        )),
+                Text(
+                  description,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontFamily: kDefaultFont,
+                    color: Theme.of(context).textTheme.bodySmall?.color
+                        ?.withValues(alpha: 0.7),
+                  ),
+                ),
               ],
             ),
           ),
@@ -259,16 +236,16 @@ class _PermissionScreenState extends State<PermissionScreen>
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(s16),
                 side: BorderSide(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
+                  color: Theme.of(context).colorScheme.primary
                       .withValues(alpha: 0.5),
                 ),
               ),
             ),
             child: isGranted
-                ? Icon(Icons.check,
-                    color: Theme.of(context).colorScheme.primary)
+                ? Icon(
+                    Icons.check,
+                    color: Theme.of(context).colorScheme.primary,
+                  )
                 : const Text(
                     btnGrant,
                     style: TextStyle(fontSize: s14, fontFamily: kDefaultFont),
@@ -292,10 +269,8 @@ class _PermissionScreenState extends State<PermissionScreen>
         verticalSpaceMedium,
         Text(
           titleWelcome,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                fontFamily: kDefaultFont,
-              ),
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.bold, fontFamily: kDefaultFont),
         ),
       ],
     );
@@ -305,15 +280,17 @@ class _PermissionScreenState extends State<PermissionScreen>
   Widget _buildDescription(BuildContext context) {
     return Text(
       msgGrantPermissions,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontFamily: kDefaultFont,
-          ),
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(fontFamily: kDefaultFont),
     );
   }
 
   // Helper to build a section of permissions (e.g., Required or Optional)
-  Widget _buildPermissionSection(BuildContext context,
-      {required String title, required List<Widget> permissions}) {
+  Widget _buildPermissionSection(
+    BuildContext context, {
+    required String title,
+    required List<Widget> permissions,
+  }) {
     return Card(
       elevation: s2,
       clipBehavior: Clip.hardEdge,
@@ -325,9 +302,8 @@ class _PermissionScreenState extends State<PermissionScreen>
           children: [
             Text(
               title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: kDefaultFont,
-                  ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontFamily: kDefaultFont),
             ),
             verticalSpaceSmall,
             ...permissions,

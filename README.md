@@ -54,6 +54,14 @@ WakePoint is a location-based alarm app designed especially for people who trave
 * Power naps during commutes
 * Anyone afraid of missing a destination while asleep
 
+##  Platform support
+
+Android is the currently supported platform for background destination
+monitoring and the wake-up alarm. An iOS project is included and builds, but
+geofencing, native alarm playback, and lock-screen alarms are not implemented
+yet. See [ios/PLATFORM_NOTES.md](ios/PLATFORM_NOTES.md) for the current status,
+iOS platform constraints, and suggested next steps.
+
 ##  Contributing
 
 Bug reports, ideas, and feature suggestions are welcome! Open an issue or submit a pull request.

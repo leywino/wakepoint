@@ -186,7 +186,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
               shrinkWrap: true,
               padding: EdgeInsets.zero,
               itemCount: _places.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final place = _places[index];
 
@@ -199,10 +199,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(
-                      place.name,
-                      style: widget.textStyle,
-                    ),
+                    child: Text(place.name, style: widget.textStyle),
                   ),
                 );
               },
@@ -241,20 +238,20 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
         decoration: widget.decoration.copyWith(
           suffixIcon:
               widget.isCrossBtnShown && widget.controller.text.isNotEmpty
-                  ? (_isLoading
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: clearData,
-                        ))
-                  : null,
+              ? (_isLoading
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: clearData,
+                      ))
+              : null,
         ),
         style: widget.textStyle,
         onChanged: _subject.add,

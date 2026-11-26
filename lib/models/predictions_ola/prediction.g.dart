@@ -7,11 +7,11 @@ part of 'prediction.dart';
 // **************************************************************************
 
 Prediction _$PredictionFromJson(Map<String, dynamic> json) => Prediction(
-      description: json['description'] as String?,
-      geometry: json['geometry'] == null
-          ? null
-          : Geometry.fromJson(json['geometry'] as Map<String, dynamic>),
-    );
+  description: json['description'] as String?,
+  geometry: json['geometry'] == null
+      ? null
+      : Geometry.fromJson(json['geometry'] as Map<String, dynamic>),
+);
 
 Map<String, dynamic> _$PredictionToJson(Prediction instance) =>
     <String, dynamic>{

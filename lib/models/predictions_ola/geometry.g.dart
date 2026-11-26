@@ -7,11 +7,11 @@ part of 'geometry.dart';
 // **************************************************************************
 
 Geometry _$GeometryFromJson(Map<String, dynamic> json) => Geometry(
-      location: json['location'] == null
-          ? null
-          : Location.fromJson(json['location'] as Map<String, dynamic>),
-    );
+  location: json['location'] == null
+      ? null
+      : Location.fromJson(json['location'] as Map<String, dynamic>),
+);
 
 Map<String, dynamic> _$GeometryToJson(Geometry instance) => <String, dynamic>{
-      'location': instance.location,
-    };
+  'location': instance.location,
+};

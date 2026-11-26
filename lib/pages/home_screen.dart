@@ -1,58 +1,62 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:provider/provider.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
-import 'package:wakepoint/controller/location_provider.dart';
-import 'package:wakepoint/controller/settings_provider.dart';
 import 'package:wakepoint/models/location_model.dart';
 import 'package:wakepoint/pages/add_location_screen.dart';
 import 'package:wakepoint/pages/alarm_screen.dart';
 import 'package:wakepoint/pages/settings_screen.dart';
-import 'package:wakepoint/services/location_service.dart';
+import 'package:wakepoint/providers/alarm/alarm_notifier.dart';
+import 'package:wakepoint/providers/app_providers.dart';
+import 'package:wakepoint/providers/location/location_notifier.dart';
+import 'package:wakepoint/providers/location/location_state.dart';
+import 'package:wakepoint/providers/location/tracking_notifier.dart';
+import 'package:wakepoint/providers/location/tracking_state.dart';
+import 'package:wakepoint/providers/settings/settings_notifier.dart';
+import 'package:wakepoint/providers/settings/settings_state.dart';
+import 'package:wakepoint/utils/error_handler.dart';
 import 'package:wakepoint/utils/unit_converter.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _isSelectionMode = false;
+  bool _alarmRouteOpen = false;
   final Set<int> _selectedItems = {};
   Position? _initialPosition;
 
   @override
   void initState() {
     super.initState();
-    _setupAlarmCallback();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeShowAlarm();
       _fetchInitialPosition();
     });
   }
 
-  void _setupAlarmCallback() {
-    Provider.of<LocationProvider>(context, listen: false).setAlarmCallback(
-      () {
-        if (mounted) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const AlarmScreen()),
-          );
-        }
-      },
-    );
+  void _maybeShowAlarm() {
+    if (!mounted || _alarmRouteOpen) return;
+    final alarm = ref.read(alarmNotifierProvider);
+    if (!alarm.isActive) return;
+    _alarmRouteOpen = true;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const AlarmScreen()),
+    ).whenComplete(() => _alarmRouteOpen = false);
   }
 
   void _navigateToLocationScreen() {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => AddLocationScreen(
-          initialPosition: _initialPosition!,
-        ),
+        builder: (context) =>
+            AddLocationScreen(initialPosition: _initialPosition!),
       ),
     );
   }
@@ -60,7 +64,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void _navigateToEditLocationScreen(LocationModel locationToEdit) {
     if (_initialPosition == null) {
       Fluttertoast.showToast(
-          msg: 'Please wait, fetching current location first.');
+        msg: 'Please wait, fetching current location first.',
+      );
       return;
     }
     Navigator.push(
@@ -101,45 +106,68 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _deleteSelectedLocations(LocationProvider provider) {
-    final selected = _selectedItems
-        .where((index) => index >= 0 && index < provider.locations.length)
-        .toList()
-      ..sort();
+  void _deleteSelectedLocations(LocationState locationState) {
+    final selected =
+        _selectedItems
+            .where(
+              (index) => index >= 0 && index < locationState.locations.length,
+            )
+            .toList()
+          ..sort();
     if (selected.isEmpty) return;
-    final names =
-        selected.map((index) => provider.locations[index].name).toList();
+    final names = selected
+        .map((index) => locationState.locations[index].name)
+        .toList();
     showDialog(
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          icon: Icon(Icons.delete_sweep_outlined,
-              color: Theme.of(context).colorScheme.error, size: 32),
-          title: Text(selected.length == 1
-              ? 'Delete destination?'
-              : 'Delete destinations?'),
+          icon: Icon(
+            Icons.delete_sweep_outlined,
+            color: Theme.of(context).colorScheme.error,
+            size: 32,
+          ),
+          title: Text(
+            selected.length == 1
+                ? 'Delete destination?'
+                : 'Delete destinations?',
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(selected.length == 1
-                  ? '“${names.first}” will be removed from your saved destinations.'
-                  : '${selected.length} destinations will be removed from your saved destinations.'),
+              Text(
+                selected.length == 1
+                    ? '“${names.first}” will be removed from your saved destinations.'
+                    : '${selected.length} destinations will be removed from your saved destinations.',
+              ),
               if (names.length > 1) ...[
                 const SizedBox(height: 12),
-                ...names.take(3).map((name) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(children: [
-                        const Icon(Icons.place_outlined, size: 16),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: Text(name,
-                                maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      ]),
-                    )),
+                ...names
+                    .take(3)
+                    .map(
+                      (name) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.place_outlined, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 if (names.length > 3)
-                  Text('and ${names.length - 3} more',
-                      style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    'and ${names.length - 3} more',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
               ],
             ],
           ),
@@ -152,25 +180,29 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                  foregroundColor: Theme.of(context).colorScheme.onError),
-              onPressed: () {
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              onPressed: () async {
                 Navigator.of(context).pop();
+                final notifier = ref.read(locationNotifierProvider.notifier);
+                for (var index in selected.reversed) {
+                  await notifier.removeLocation(index);
+                }
+                if (!mounted) return;
                 setState(() {
-                  for (var index in selected.reversed) {
-                    provider.removeLocation(index);
-                  }
                   _selectedItems.clear();
                   _isSelectionMode = false;
-                  Fluttertoast.showToast(
-                      msg: selected.length == 1
-                          ? 'Destination deleted'
-                          : '${selected.length} destinations deleted');
                 });
+                Fluttertoast.showToast(
+                  msg: selected.length == 1
+                      ? 'Destination deleted'
+                      : '${selected.length} destinations deleted',
+                );
               },
               icon: const Icon(Icons.delete_outline, size: 18),
               label: const Text('Delete'),
-            )
+            ),
           ],
         );
       },
@@ -184,14 +216,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     try {
-      _initialPosition = await LocationService().getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
+      final position = await ref
+          .read(locationServiceProvider)
+          .getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
       if (mounted) {
-        setState(() {});
+        setState(() => _initialPosition = position);
       }
-    } catch (e) {
+    } catch (error, stackTrace) {
       _initialPosition = null;
+      ErrorHandler.report(error, stackTrace: stackTrace, tag: 'HomeScreen');
     }
   }
 
@@ -206,25 +239,33 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer2<LocationProvider, SettingsProvider>(
-      builder: (context, locationProvider, settingsProvider, child) {
-        return GestureDetector(
-          onTap: _clearSelection,
-          behavior: HitTestBehavior.translucent,
-          child: Scaffold(
-            appBar: _buildAppBar(locationProvider),
-            body: _buildBody(locationProvider, settingsProvider),
-            floatingActionButton:
-                _isSelectionMode ? null : _buildFloatingActionButton(),
-            bottomNavigationBar:
-                _isSelectionMode ? _buildSelectionBar(locationProvider) : null,
-          ),
-        );
-      },
+    final locationState = ref.watch(locationNotifierProvider);
+    final trackingState = ref.watch(trackingNotifierProvider);
+    final settings = ref.watch(settingsNotifierProvider);
+
+    ref.listen<AlarmState>(alarmNotifierProvider, (previous, next) {
+      if (next.isActive && !(previous?.isActive ?? false)) {
+        _maybeShowAlarm();
+      }
+    });
+
+    return GestureDetector(
+      onTap: _clearSelection,
+      behavior: HitTestBehavior.translucent,
+      child: Scaffold(
+        appBar: _buildAppBar(trackingState),
+        body: _buildBody(locationState, trackingState, settings),
+        floatingActionButton: _isSelectionMode
+            ? null
+            : _buildFloatingActionButton(),
+        bottomNavigationBar: _isSelectionMode
+            ? _buildSelectionBar(locationState)
+            : null,
+      ),
     );
   }
 
-  AppBar _buildAppBar(LocationProvider locationProvider) {
+  AppBar _buildAppBar(TrackingState trackingState) {
     return AppBar(
       automaticallyImplyLeading: false,
       leading: _isSelectionMode
@@ -246,22 +287,23 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSelectionBar(LocationProvider provider) {
+  Widget _buildSelectionBar(LocationState locationState) {
     final theme = Theme.of(context);
     final singleSelection = _selectedItems.length == 1;
     final selectedIndex = singleSelection ? _selectedItems.first : null;
     final selectedLocation =
-        selectedIndex != null && selectedIndex < provider.locations.length
-            ? provider.locations[selectedIndex]
-            : null;
+        selectedIndex != null && selectedIndex < locationState.locations.length
+        ? locationState.locations[selectedIndex]
+        : null;
     return SafeArea(
       top: false,
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
-          border:
-              Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+          border: Border(
+            top: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: .06),
@@ -289,14 +331,15 @@ class _HomeScreenState extends State<HomeScreen> {
               _SelectionAction(
                 icon: Icons.drive_file_rename_outline,
                 label: 'Rename',
-                onPressed: () => _showRenameDialog(selectedLocation, provider),
+                onPressed: () =>
+                    _showRenameDialog(selectedLocation, locationState),
               ),
             ],
             _SelectionAction(
               icon: Icons.delete_outline_rounded,
               label: 'Delete',
               color: theme.colorScheme.error,
-              onPressed: () => _deleteSelectedLocations(provider),
+              onPressed: () => _deleteSelectedLocations(locationState),
             ),
           ],
         ),
@@ -313,210 +356,273 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBody(
-      LocationProvider locationProvider, SettingsProvider settingsProvider) {
-    final locations = locationProvider.locations;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _buildOverview(locationProvider),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(s20, s24, s20, s12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-                child: Text(
-                    _isSelectionMode
-                        ? 'Choose destinations'
-                        : 'Your destinations',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700))),
-            Text('${locations.length}',
-                style: Theme.of(context)
-                    .textTheme
-                    .labelLarge
-                    ?.copyWith(color: Theme.of(context).colorScheme.primary)),
-          ]),
-          if (locations.isNotEmpty && !_isSelectionMode) ...[
-            const SizedBox(height: 3),
-            Text('Tap to choose a trip · Long press to manage',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ],
-        ]),
-      ),
-      if (_isSelectionMode)
+    LocationState locationState,
+    TrackingState trackingState,
+    SettingsState settings,
+  ) {
+    final locations = locationState.locations;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildOverview(locationState, trackingState),
         Padding(
-          padding: const EdgeInsets.fromLTRB(s20, 0, s20, s12),
-          child: Text(
-            _selectedItems.length == 1
-                ? 'Select more places or use an action below.'
-                : 'Select the places you want to remove.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+          padding: const EdgeInsets.fromLTRB(s20, s24, s20, s12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isSelectionMode
+                          ? 'Choose destinations'
+                          : 'Your destinations',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    '${locations.length}',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+              if (locations.isNotEmpty && !_isSelectionMode) ...[
+                const SizedBox(height: 3),
+                Text(
+                  'Tap to choose a trip · Long press to manage',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
+              ],
+            ],
           ),
         ),
-      Expanded(
+        if (_isSelectionMode)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(s20, 0, s20, s12),
+            child: Text(
+              _selectedItems.length == 1
+                  ? 'Select more places or use an action below.'
+                  : 'Select the places you want to remove.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        Expanded(
           child: locations.isEmpty
               ? _buildNoAlarmsMessage()
-              : _buildLocationList(locationProvider, settingsProvider)),
-    ]);
+              : _buildLocationList(locationState, trackingState, settings),
+        ),
+      ],
+    );
   }
 
-  Widget _buildOverview(LocationProvider provider) {
+  Widget _buildOverview(
+    LocationState locationState,
+    TrackingState trackingState,
+  ) {
     final scheme = Theme.of(context).colorScheme;
-    final active = provider.selectedLocationIndex != null &&
-            provider.selectedLocationIndex! < provider.locations.length
-        ? provider.locations[provider.selectedLocationIndex!]
-        : null;
+    final active = locationState.selectedLocation;
     return Container(
       margin: const EdgeInsets.fromLTRB(s20, s12, s20, 0),
       padding: const EdgeInsets.all(s20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [
-          scheme.primary,
-          Color.lerp(scheme.primary, scheme.tertiary, .55)!
-        ], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: LinearGradient(
+          colors: [
+            scheme.primary,
+            Color.lerp(scheme.primary, scheme.tertiary, .55)!,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(provider.isTracking ? Icons.radar_rounded : Icons.route,
-              color: scheme.onPrimary),
-          const SizedBox(width: 10),
-          Text(
-              provider.isTracking
-                  ? 'Tracking your trip'
-                  : 'Ready for your next trip',
-              style: TextStyle(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                trackingState.isTracking ? Icons.radar_rounded : Icons.route,
+                color: scheme.onPrimary,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                trackingState.isTracking
+                    ? 'Tracking your trip'
+                    : 'Ready for your next trip',
+                style: TextStyle(
                   color: scheme.onPrimary.withValues(alpha: .82),
-                  fontSize: 13)),
-        ]),
-        const SizedBox(height: 14),
-        Text(
-            provider.isTracking
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            trackingState.isTracking
                 ? (active?.name ?? 'Destination')
                 : (active?.name ?? 'Choose a destination'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-                color: scheme.onPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text(
-            provider.isTracking
+              color: scheme.onPrimary,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            trackingState.isTracking
                 ? 'WakePoint is monitoring the destination area in the background.'
                 : active != null
-                    ? 'Selected destination · Tap Start when you are ready.'
-                    : 'Save a place, then select it to set your alarm.',
+                ? 'Selected destination · Tap Start when you are ready.'
+                : 'Save a place, then select it to set your alarm.',
             style: TextStyle(
-                color: scheme.onPrimary.withValues(alpha: .82), fontSize: 12)),
-        if (active != null) ...[
-          const SizedBox(height: 18),
-          SizedBox(
+              color: scheme.onPrimary.withValues(alpha: .82),
+              fontSize: 12,
+            ),
+          ),
+          if (active != null) ...[
+            const SizedBox(height: 18),
+            SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                    backgroundColor: scheme.surface,
-                    foregroundColor: scheme.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 13)),
-                onPressed: provider.isInitializingTracking
+                  backgroundColor: scheme.surface,
+                  foregroundColor: scheme.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+                onPressed: trackingState.isInitializing
                     ? null
-                    : provider.toggleTracking,
-                icon: provider.isInitializingTracking
+                    : () => ref
+                          .read(trackingNotifierProvider.notifier)
+                          .toggleTracking(),
+                icon: trackingState.isInitializing
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : Icon(provider.isTracking
-                        ? Icons.stop_rounded
-                        : Icons.play_arrow_rounded),
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        trackingState.isTracking
+                            ? Icons.stop_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
                 label: Text(
-                    provider.isInitializingTracking
-                        ? 'Getting your location…'
-                        : provider.isTracking
-                            ? 'Stop trip'
-                            : 'Start trip',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-              )),
+                  trackingState.isInitializing
+                      ? 'Getting your location…'
+                      : trackingState.isTracking
+                      ? 'Stop trip'
+                      : 'Start trip',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 
   Widget _buildNoAlarmsMessage() {
     return Center(
-        child: Padding(
-            padding: const EdgeInsets.all(s32),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.location_on_outlined,
-                  size: 52, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 14),
-              Text('No destinations yet',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Text('Add your stop to get a wake up alert when you arrive.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: Theme.of(context).hintColor)),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                  onPressed: _initialPosition != null
-                      ? _navigateToLocationScreen
-                      : null,
-                  icon: const Icon(Icons.add_location_alt),
-                  label: const Text('Add destination')),
-            ])));
+      child: Padding(
+        padding: const EdgeInsets.all(s32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.location_on_outlined,
+              size: 52,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'No destinations yet',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Add your stop to get a wake up alert when you arrive.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: Theme.of(context).hintColor),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _initialPosition != null
+                  ? _navigateToLocationScreen
+                  : null,
+              icon: const Icon(Icons.add_location_alt),
+              label: const Text('Add destination'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildLocationList(
-      LocationProvider locationProvider, SettingsProvider settingsProvider) {
+    LocationState locationState,
+    TrackingState trackingState,
+    SettingsState settings,
+  ) {
     return RefreshIndicator(
       onRefresh: () => _fetchInitialPosition(),
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(s16, 0, s16, 100),
-        itemCount: locationProvider.locations.length,
+        itemCount: locationState.locations.length,
         itemBuilder: (context, index) {
-          final location = locationProvider.locations[index];
+          final location = locationState.locations[index];
           final isSelected = _selectedItems.contains(index);
-          final isActive = locationProvider.selectedLocationIndex == index;
+          final isActive = locationState.selectedIndex == index;
 
           return GestureDetector(
             onLongPress: () {
-              if (locationProvider.isTracking) {
+              if (trackingState.isTracking) {
                 Fluttertoast.showToast(msg: msgStopTrackingFirst);
                 return;
               }
               _toggleSelectionMode(index);
             },
             onTap: () {
-              if (locationProvider.isTracking) return;
+              if (trackingState.isTracking) return;
               if (_isSelectionMode) {
                 _toggleSelectionMode(index);
               } else {
-                locationProvider.setSelectedLocation(index);
+                ref
+                    .read(locationNotifierProvider.notifier)
+                    .setSelectedLocation(index);
               }
             },
             child: Card(
               elevation: 0,
               margin: const EdgeInsets.only(bottom: 10),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  side: BorderSide(
-                      color: isActive
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.outlineVariant)),
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: isActive
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
               color: isSelected || isActive
                   ? Theme.of(context).colorScheme.primary.withValues(alpha: .07)
                   : Theme.of(context).colorScheme.surface,
-              child: _buildLocationListItem(location, isActive,
-                  locationProvider, settingsProvider, index),
+              child: _buildLocationListItem(
+                location,
+                isActive,
+                trackingState,
+                settings,
+                index,
+              ),
             ),
           );
         },
@@ -527,39 +633,37 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildLocationListItem(
     LocationModel location,
     bool isActive,
-    LocationProvider locationProvider,
-    SettingsProvider settingsProvider,
+    TrackingState trackingState,
+    SettingsState settings,
     int index,
   ) {
     String distanceText = labelNotTracking;
 
-    final currentPos = locationProvider.isTracking
-        ? locationProvider.currentPosition
+    final currentPos = trackingState.isTracking
+        ? trackingState.currentPosition
         : _initialPosition;
 
     if (currentPos != null) {
-      double rawDistance = LocationService().calculateDistance(
-        currentPos.latitude,
-        currentPos.longitude,
-        location.latitude,
-        location.longitude,
-      );
+      double rawDistance = ref
+          .read(locationServiceProvider)
+          .calculateDistance(
+            currentPos.latitude,
+            currentPos.longitude,
+            location.latitude,
+            location.longitude,
+          );
 
       double distanceToEdge = rawDistance - location.radius;
       if (distanceToEdge < 0) distanceToEdge = 0;
 
-      distanceText = '\n$labelDistance ${UnitConverter.formatDistanceForDisplay(
-        distanceToEdge, // <--- Use the adjusted distance
-        settingsProvider.preferredUnitSystem,
-      )}';
+      distanceText =
+          '\n$labelDistance ${UnitConverter.formatDistanceForDisplay(distanceToEdge, settings.preferredUnitSystem)}';
     } else {
       distanceText = '';
     }
 
     return ListTile(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(s16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(s16)),
       tileColor: isActive
           ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
           : null,
@@ -572,21 +676,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       subtitle: Text(
-          distanceText.trim().isEmpty
-              ? 'Alert radius · ${location.radius < 100 ? 100 : location.radius.round()} m'
-              : distanceText.trim(),
-          style: TextStyle(
-              fontFamily: kDefaultFont,
-              fontSize: 13,
-              color: Theme.of(context).hintColor)),
+        distanceText.trim().isEmpty
+            ? 'Alert radius · ${location.radius < 100 ? 100 : location.radius.round()} m'
+            : distanceText.trim(),
+        style: TextStyle(
+          fontFamily: kDefaultFont,
+          fontSize: 13,
+          color: Theme.of(context).hintColor,
+        ),
+      ),
       leading: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-          foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
-          child: Icon(isActive ? Icons.flag_rounded : Icons.place_outlined)),
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+        child: Icon(isActive ? Icons.flag_rounded : Icons.place_outlined),
+      ),
       trailing: _isSelectionMode
           ? Checkbox(
               value: _selectedItems.contains(index),
-              onChanged: locationProvider.isTracking
+              onChanged: trackingState.isTracking
                   ? null
                   : (_) => _toggleSelectionMode(index),
               shape: RoundedRectangleBorder(
@@ -595,15 +702,20 @@ class _HomeScreenState extends State<HomeScreen> {
             )
           : RadioGroup<int>(
               onChanged: (value) {
-                if (!locationProvider.isTracking && value != null) {
-                  locationProvider.setSelectedLocation(value);
+                if (!trackingState.isTracking && value != null) {
+                  ref
+                      .read(locationNotifierProvider.notifier)
+                      .setSelectedLocation(value);
                 }
               },
-              groupValue: locationProvider.selectedLocationIndex,
+              groupValue: trackingState.isTracking ? null : locationStateIndex,
               child: Radio<int>(value: index),
             ),
     );
   }
+
+  int? get locationStateIndex =>
+      ref.read(locationNotifierProvider).selectedIndex;
 
   FloatingActionButton _buildFloatingActionButton() {
     return FloatingActionButton(
@@ -615,9 +727,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _showRenameDialog(
-      LocationModel location, LocationProvider provider) async {
-    final TextEditingController controller =
-        TextEditingController(text: location.name);
+    LocationModel location,
+    LocationState locationState,
+  ) async {
+    final TextEditingController controller = TextEditingController(
+      text: location.name,
+    );
 
     final name = await showDialog<String>(
       context: context,
@@ -659,7 +774,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     controller.dispose();
     if (name == null || name == location.name || !mounted) return;
-    provider.renameLocation(location, name);
+    await ref
+        .read(locationNotifierProvider.notifier)
+        .renameLocation(location, name);
     _clearSelection();
     Fluttertoast.showToast(msg: 'Destination renamed');
   }
@@ -695,11 +812,13 @@ class _SelectionAction extends StatelessWidget {
               children: [
                 Icon(icon, color: foreground),
                 const SizedBox(height: 3),
-                Text(label,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: foreground,
-                          fontWeight: FontWeight.w600,
-                        )),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
             ),
           ),

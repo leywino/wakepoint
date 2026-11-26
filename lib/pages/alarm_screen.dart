@@ -1,24 +1,24 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
-import 'package:wakepoint/controller/location_provider.dart';
-import 'package:wakepoint/controller/settings_provider.dart';
+import 'package:wakepoint/providers/alarm/alarm_notifier.dart';
+import 'package:wakepoint/providers/app_providers.dart';
+import 'package:wakepoint/providers/location/tracking_notifier.dart';
+import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/services/alarm_service.dart';
 
-class AlarmScreen extends StatefulWidget {
+class AlarmScreen extends ConsumerStatefulWidget {
   const AlarmScreen({super.key});
 
   @override
-  State<AlarmScreen> createState() => _AlarmScreenState();
+  ConsumerState<AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<AlarmScreen>
+class _AlarmScreenState extends ConsumerState<AlarmScreen>
     with TickerProviderStateMixin {
   late final AnimationController _iconAnimationController;
   late final AlarmService _alarmService;
-  late final SettingsProvider settingsProvider;
-  late final LocationProvider locationProvider;
 
   @override
   void initState() {
@@ -29,15 +29,16 @@ class _AlarmScreenState extends State<AlarmScreen>
       duration: const Duration(milliseconds: 800),
     )..repeat(reverse: true);
 
-    settingsProvider = context.read<SettingsProvider>();
-    locationProvider = context.read<LocationProvider>();
-    _alarmService = AlarmService();
+    _alarmService = ref.read(alarmServiceProvider);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final settings = ref.read(settingsNotifierProvider);
       _alarmService.startAlarm(
-        enableVibration: settingsProvider.enableAlarmVibration,
-        durationSeconds: settingsProvider.alarmPlaybackDurationSeconds,
-        alarmSoundType: settingsProvider.alarmSoundType,
+        enableVibration: settings.enableAlarmVibration,
+        durationSeconds: settings.alarmPlaybackDurationSeconds,
+        alarmSoundType: settings.alarmSoundType,
+        vibrationPattern: settings.alarmVibrationPattern,
+        vibrationIntensities: settings.alarmVibrationIntensities,
         onAlarmEnd: _onAlarmEnd,
       );
     });
@@ -48,8 +49,10 @@ class _AlarmScreenState extends State<AlarmScreen>
     _stopAlarm();
   }
 
-  void _stopAlarm() {
-    locationProvider.stopTracking();
+  Future<void> _stopAlarm() async {
+    await ref.read(trackingNotifierProvider.notifier).stopTracking();
+    ref.read(alarmNotifierProvider.notifier).dismiss();
+    if (!mounted) return;
     Navigator.of(context).pop();
   }
 
@@ -64,6 +67,7 @@ class _AlarmScreenState extends State<AlarmScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final alarm = ref.watch(alarmNotifierProvider);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -89,10 +93,21 @@ class _AlarmScreenState extends State<AlarmScreen>
               const SizedBox(height: 30),
               Text(
                 msgWakeUpNearStop,
+                textAlign: TextAlign.center,
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: theme.colorScheme.onSurface,
                 ),
               ),
+              if (alarm.destination != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  alarm.destination!.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: _stopAlarm,

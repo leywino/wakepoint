@@ -16,22 +16,22 @@ class LocationModel {
   });
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'latitude': latitude,
-        'longitude': longitude,
-        'isEnabled': isEnabled,
-        'radius': radius,
-        'createdAt': createdAt?.toIso8601String(),
-      };
+    'name': name,
+    'latitude': latitude,
+    'longitude': longitude,
+    'isEnabled': isEnabled,
+    'radius': radius,
+    'createdAt': createdAt?.toIso8601String(),
+  };
 
   factory LocationModel.fromJson(Map<String, dynamic> json) => LocationModel(
-        name: json['name'],
-        latitude: json['latitude'],
-        longitude: json['longitude'],
-        isEnabled: json['isEnabled'],
-        radius: (json['radius'] as num?)?.toDouble() ?? 150.0,
-        createdAt: DateTime.tryParse(json['createdAt'] ?? ''),
-      );
+    name: json['name'],
+    latitude: (json['latitude'] as num).toDouble(),
+    longitude: (json['longitude'] as num).toDouble(),
+    isEnabled: json['isEnabled'],
+    radius: (json['radius'] as num?)?.toDouble() ?? 150.0,
+    createdAt: DateTime.tryParse(json['createdAt'] ?? ''),
+  );
 
   LocationModel copyWith({
     String? name,

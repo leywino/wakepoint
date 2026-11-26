@@ -1,4 +1,6 @@
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:wakepoint/utils/exceptions.dart';
 
 class LocationService {
   Position? _currentPosition;
@@ -8,11 +10,42 @@ class LocationService {
   Future<Position> getCurrentPosition({
     LocationSettings? locationSettings,
     LocationAccuracy desiredAccuracy = LocationAccuracy.best,
-    bool forceAndroidLocationManager = false,
-    Duration? timeLimit,
   }) async {
-    _currentPosition = await Geolocator.getCurrentPosition();
-    return _currentPosition!;
+    try {
+      final settings =
+          locationSettings ?? LocationSettings(accuracy: desiredAccuracy);
+      _currentPosition = await Geolocator.getCurrentPosition(
+        locationSettings: settings,
+      );
+      return _currentPosition!;
+    } catch (error, stackTrace) {
+      throw LocationUnavailableException(
+        'Unable to determine the current position',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  /// Returns the permission that currently governs location access.
+  Future<LocationPermission> checkPermission() => Geolocator.checkPermission();
+
+  /// Ensures WakePoint may read location in the background. Requests the
+  /// "always" permission when the app currently only has "while in use".
+  Future<bool> ensureBackgroundPermission() async {
+    final permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.always) return true;
+
+    if (permission == LocationPermission.deniedForever) return false;
+
+    if (permission == LocationPermission.denied) {
+      final requested = await Geolocator.requestPermission();
+      if (requested == LocationPermission.always) return true;
+      if (requested == LocationPermission.deniedForever) return false;
+    }
+
+    final backgroundPermission = await Permission.locationAlways.request();
+    return backgroundPermission.isGranted;
   }
 
   Future<bool> checkPermissions() async {
@@ -33,9 +66,7 @@ class LocationService {
     return Geolocator.distanceBetween(startLat, startLng, endLat, endLng);
   }
 
-  Future<String> formatDistance({
-    required double distance,
-  }) async {
+  Future<String> formatDistance({required double distance}) async {
     if (distance >= 1000) {
       return '${(distance / 1000).toStringAsFixed(1)} km';
     } else {

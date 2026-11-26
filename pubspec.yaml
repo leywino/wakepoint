@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 0.7.1+9
 
 environment:
-  sdk: '>=3.4.4 <4.0.0'
+  sdk: '>=3.13.0 <4.0.0'
 
 dependencies:
   dio: ^5.9.0
@@ -14,15 +14,17 @@ dependencies:
   flutter_displaymode: ^0.7.0
   flutter_local_notifications: ^23.0.3
   fluttertoast: ^10.0.3
+  freezed_annotation: ^3.1.0
   geocoding: ^5.0.1
   geolocator: ^14.0.2
   google_maps_flutter: ^2.14.0
   http: ^1.6.0
-  json_annotation: ^4.9.0
+  json_annotation: ^4.12.0
   material_ui: ^1.11.1
   open_location_code: ^1.0.1
   permission_handler: ^13.0.2
-  provider: ^6.1.5+1
+  riverpod_annotation: ^4.0.8
+  flutter_riverpod: ^3.5.0
   rxdart: ^0.28.0
   shared_preferences: ^2.5.4
   vibration: ^3.1.5
@@ -32,8 +34,17 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   build_runner: ^2.10.4
+  freezed: ^4.0.3
+  integration_test:
+    sdk: flutter
   json_serializable: ^6.11.3
+  mockito: ^5.8.1
+  riverpod_generator: ^4.0.10
+  riverpod_lint: ^3.2.0
+  flutter_launcher_icons: ^0.14.4
 
+# Generated providers and models are committed to the repository, so they are
+# intentionally not excluded from analysis.
 flutter:
   uses-material-design: true
 
@@ -48,3 +59,15 @@ flutter:
         - asset: assets/fonts/Poppins-Regular.ttf
         - asset: assets/fonts/Poppins-Medium.ttf
         - asset: assets/fonts/Poppins-Bold.ttf
+
+
+flutter_launcher_icons:
+  android: true          
+  ios: true
+  image_path: "wakepoint.png"
+  remove_alpha_ios: true
+  min_sdk_android: 21
+  adaptive_icon_background: "#D8D8D8"
+  adaptive_icon_foreground: "wakepoint.png"
+  adaptive_icon_foreground_inset: 16
+  background_color_ios: "#D8D8D8"

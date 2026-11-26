@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:provider/provider.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
-import 'package:wakepoint/controller/settings_provider.dart';
+import 'package:wakepoint/providers/settings/settings_notifier.dart';
+import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/utils/utils.dart';
 
 const String _logTag = 'MapWidget';
@@ -148,8 +149,17 @@ class _MapWidgetState extends State<MapWidget> {
 
   Widget _buildRadiusSlider() {
     final theme = Theme.of(context);
-    final settingsProvider =
-        Provider.of<SettingsProvider>(context, listen: false);
+    return Consumer(
+      builder: (context, ref, child) {
+        final unitSystem = ref.watch(
+          settingsNotifierProvider.select((state) => state.preferredUnitSystem),
+        );
+        return _buildRadiusSliderContent(theme, unitSystem);
+      },
+    );
+  }
+
+  Widget _buildRadiusSliderContent(ThemeData theme, UnitSystem unitSystem) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: s15, vertical: s12),
       child: Row(
@@ -173,7 +183,8 @@ class _MapWidgetState extends State<MapWidget> {
               // divisions: ksRadiusOptions.length - 1,
               onChanged: (newVal) {
                 final snapped = ksRadiusOptions.reduce(
-                    (a, b) => (a - newVal).abs() < (b - newVal).abs() ? a : b);
+                  (a, b) => (a - newVal).abs() < (b - newVal).abs() ? a : b,
+                );
 
                 setState(() {
                   _radius = newVal;
@@ -190,7 +201,9 @@ class _MapWidgetState extends State<MapWidget> {
                   if (widget.selectedLatLng != null) {
                     _mapController.animateCamera(
                       CameraUpdate.newLatLngZoom(
-                          widget.selectedLatLng!, _currentZoom),
+                        widget.selectedLatLng!,
+                        _currentZoom,
+                      ),
                     );
                   }
                 });
@@ -201,8 +214,7 @@ class _MapWidgetState extends State<MapWidget> {
             ),
           ),
           horizontalSpaceMedium,
-          Text(UnitConverter.formatDistanceForDisplay(
-              _radius, settingsProvider.preferredUnitSystem)),
+          Text(UnitConverter.formatDistanceForDisplay(_radius, unitSystem)),
         ],
       ),
     );
