@@ -1,14 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/design/app_colors.dart';
+import 'package:wakepoint/design/app_motion.dart';
+import 'package:wakepoint/design/app_tokens.dart';
+import 'package:wakepoint/design/widgets/wake_components.dart';
 import 'package:wakepoint/providers/alarm/alarm_notifier.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/location/tracking_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/services/alarm_service.dart';
+import 'package:wakepoint/utils/trip_formatters.dart';
 
+/// Full-screen wake-up alert. Designed to be understood at a glance when the
+/// user is tired: what happened, where, and the single action that stops it.
 class AlarmScreen extends ConsumerStatefulWidget {
   const AlarmScreen({super.key});
 
@@ -17,23 +26,23 @@ class AlarmScreen extends ConsumerStatefulWidget {
 }
 
 class _AlarmScreenState extends ConsumerState<AlarmScreen>
-    with TickerProviderStateMixin {
-  late final AnimationController _iconAnimationController;
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseController;
   late final AlarmService _alarmService;
   bool _handlingAction = false;
+  bool _animationStarted = false;
 
   @override
   void initState() {
     super.initState();
-
-    _iconAnimationController = AnimationController(
+    _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
-    )..repeat(reverse: true);
-
+      duration: const Duration(milliseconds: 1800),
+    );
     _alarmService = ref.read(alarmServiceProvider);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final settings = ref.read(settingsNotifierProvider);
       _alarmService.startAlarm(
         enableVibration: settings.enableAlarmVibration,
@@ -46,25 +55,36 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_animationStarted) return;
+    _animationStarted = true;
+    // Reduced motion: keep a static indicator instead of a pulsing loop.
+    if (!AppMotion.reduced(context)) {
+      _pulseController.repeat();
+    }
+  }
+
   void _onAlarmEnd() {
-    if (!mounted) return;
+    if (!mounted || _handlingAction) return;
     _stopAlarm();
   }
 
   Future<void> _stopAlarm() async {
     if (_handlingAction) return;
-    _handlingAction = true;
-    HapticFeedback.mediumImpact();
+    setState(() => _handlingAction = true);
+    HapticFeedback.heavyImpact();
     _alarmService.stopAlarm();
-    final notifier = ref.read(trackingNotifierProvider.notifier);
-    await notifier.stopTracking();
+    final tracking = ref.read(trackingNotifierProvider.notifier);
+    await tracking.stopTracking();
     if (!mounted) return;
     Navigator.of(context).pop();
   }
 
   Future<void> _snooze(Duration duration) async {
     if (_handlingAction) return;
-    _handlingAction = true;
+    setState(() => _handlingAction = true);
     HapticFeedback.selectionClick();
     _alarmService.stopAlarm();
     final scheduled = await ref
@@ -72,7 +92,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
         .snooze(duration);
     if (!mounted) return;
     if (scheduled == null) {
-      _handlingAction = false;
+      setState(() => _handlingAction = false);
       Fluttertoast.showToast(
         msg: 'Could not schedule the snooze. Check notification permissions.',
       );
@@ -83,107 +103,259 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
 
   @override
   void dispose() {
+    _pulseController.dispose();
     _alarmService.stopAlarm();
-    _iconAnimationController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final alarm = ref.watch(alarmNotifierProvider);
+    final destination = alarm.destination;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(s24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ScaleTransition(
-                    scale: Tween(begin: 1.0, end: 1.2).animate(
-                      CurvedAnimation(
-                        parent: _iconAnimationController,
-                        curve: Curves.easeInOut,
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.alarm,
-                      size: 100,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 30),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      msgWakeUpNearStop,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  if (alarm.destination != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      alarm.destination!.name,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _stopAlarm,
-                      icon: const Icon(Icons.stop),
-                      label: const Text(btnStopAlarm),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: s16),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: s16),
-                  Row(
+      backgroundColor: theme.colorScheme.surface,
+      body: Stack(
+        children: [
+          Positioned.fill(child: _buildGlow(theme)),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xl,
+                  vertical: AppSpace.lg,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _snooze(const Duration(minutes: 5)),
-                          child: const Text('Snooze 5 min'),
+                      Row(
+                        children: [
+                          WakeStatusPill(
+                            label: 'Alarm ringing',
+                            icon: Icons.notifications_active_rounded,
+                            color: context.wakeColors.onAlarmContainer,
+                            background: context.wakeColors.alarmContainer,
+                          ),
+                          const Spacer(),
+                          if (alarm.snoozeCount > 0)
+                            WakeStatusPill(
+                              label: alarm.snoozeCount == 1
+                                  ? 'Snoozed once'
+                                  : 'Snoozed ${alarm.snoozeCount}×',
+                              color: theme.colorScheme.onSurfaceVariant,
+                              background:
+                                  theme.colorScheme.surfaceContainerHighest,
+                              compact: true,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.xxl),
+                      _buildPulse(theme),
+                      const SizedBox(height: AppSpace.xl),
+                      Semantics(
+                        header: true,
+                        liveRegion: true,
+                        child: Text(
+                          msgWakeUpNearStop,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -.4,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: s12),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _snooze(const Duration(minutes: 10)),
-                          child: const Text('Snooze 10 min'),
+                      if (destination != null) ...[
+                        const SizedBox(height: AppSpace.lg),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.place_rounded,
+                              size: 20,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: AppSpace.xxs),
+                            Flexible(
+                              child: Text(
+                                destination.name,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpace.xs),
+                        Text(
+                          'Arrival detected within '
+                          '${destination.radius.round()} m of this destination.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (alarm.triggeredAt != null) ...[
+                        const SizedBox(height: AppSpace.xxs),
+                        Text(
+                          'Alert raised at ${formatTripTime(alarm.triggeredAt!)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpace.xxl),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _handlingAction ? null : _stopAlarm,
+                          icon: _handlingAction
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.stop_circle_outlined),
+                          label: const Text(btnStopAlarm),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(60),
+                            backgroundColor: theme.colorScheme.error,
+                            foregroundColor: theme.colorScheme.onError,
+                            textStyle: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _handlingAction
+                                  ? null
+                                  : () => _snooze(const Duration(minutes: 5)),
+                              icon: const Icon(Icons.snooze_rounded, size: 19),
+                              label: const Text('Snooze 5 min'),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpace.sm),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _handlingAction
+                                  ? null
+                                  : () => _snooze(const Duration(minutes: 10)),
+                              icon: const Icon(Icons.snooze_rounded, size: 19),
+                              label: const Text('Snooze 10 min'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      Text(
+                        'Snoozing keeps tracking active. WakePoint will alert '
+                        'you again when the snooze ends.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      Text(
+                        'Stopping the alarm also ends this trip.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: s12),
-                  Text(
-                    'Snoozing keeps tracking active. WakePoint will alert you '
-                    'again when the snooze ends.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGlow(ThemeData theme) {
+    final alarmColor = context.wakeColors.alarm.withValues(alpha: .16);
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -.35),
+            radius: .85,
+            colors: [alarmColor, alarmColor.withValues(alpha: 0)],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPulse(ThemeData theme) {
+    final wake = context.wakeColors;
+    final icon = Container(
+      width: 108,
+      height: 108,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: wake.alarmContainer,
+      ),
+      child: Icon(
+        Icons.alarm_rounded,
+        size: 52,
+        color: wake.onAlarmContainer,
+      ),
+    );
+
+    final reduced = AppMotion.reduced(context);
+    return SizedBox(
+      width: 220,
+      height: 220,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (!reduced)
+            AnimatedBuilder(
+              animation: _pulseController,
+              builder: (context, child) {
+                final t = _pulseController.value;
+                final scale = 1 + .35 * t;
+                final opacity = (1 - t) * .35;
+                return Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 108,
+                    height: 108,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: wake.alarm.withValues(alpha: opacity),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          Transform.scale(
+            scale: reduced
+                ? 1
+                : 1 + .03 * math.sin(_pulseController.value * math.pi),
+            child: icon,
+          ),
+        ],
       ),
     );
   }
