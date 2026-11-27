@@ -13,10 +13,18 @@ abstract class TrackingState with _$TrackingState {
     String? activeTripId,
     Position? lastKnownPosition,
     String? errorMessage,
+    @Default(false) bool isApproaching,
+    double? lastEventDistanceMeters,
+    DateTime? lastEventAt,
   }) = _TrackingState;
 
   /// The last position observed while starting a trip. Unlike the old
   /// provider, this remains available during tracking instead of returning
   /// null.
   Position? get currentPosition => lastKnownPosition;
+
+  bool get hasFreshDistance =>
+      lastEventDistanceMeters != null &&
+      lastEventAt != null &&
+      DateTime.now().difference(lastEventAt!) < const Duration(minutes: 15);
 }

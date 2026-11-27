@@ -22,8 +22,9 @@ class PlacesService {
   }) async {
     try {
       String baseUrl = endpointAutocomplete;
-      String location =
-          (lat != null && lng != null) ? '&location=$lat%2C$lng' : '';
+      String location = (lat != null && lng != null)
+          ? '&location=$lat%2C$lng'
+          : '';
       String types = '&types=locality';
       String url =
           '$baseUrl?input=${Uri.encodeComponent(query)}$location$types&api_key=$apiKey';
@@ -73,8 +74,7 @@ class PlacesService {
       options: Options(
         headers: {
           'X-Goog-Api-Key': apiKey,
-          'X-Goog-FieldMask':
-              'places.displayName,places.formattedAddress,places.location,places.rating',
+          'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.rating',
         },
       ),
       data: {
@@ -84,8 +84,8 @@ class PlacesService {
             'circle': {
               'center': {'latitude': lat, 'longitude': lng},
               'radius': 5000,
-            }
-          }
+            },
+          },
       },
       cancelToken: cancelToken,
     );

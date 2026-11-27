@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wakepoint/models/trip_model.dart';
 import 'package:wakepoint/providers/alarm/alarm_notifier.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/location/geofence_repository.dart';
@@ -72,11 +73,37 @@ void main() {
   }
 
   test('restores no active trip on a clean start', () async {
-    container.read(trackingNotifierProvider);
-    await Future<void>.delayed(Duration.zero);
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.waitUntilReady();
 
     expect(container.read(trackingNotifierProvider).isTracking, isFalse);
     expect(notifications.initialized, isTrue);
+  });
+
+  test('restores a persisted active trip before deep links run', () async {
+    final destination = testLocation(name: 'Home')..id = 'dest-restored';
+    locationRepository.locations = [destination];
+    locationRepository.activeTripId = 'dest-restored';
+    tripRepository.activeTrip = TripModel(
+      id: 'trip-restored',
+      destinationId: 'dest-restored',
+      destinationName: 'Home',
+      latitude: destination.latitude,
+      longitude: destination.longitude,
+      startedAt: DateTime(2026, 1, 1, 9),
+    );
+
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.waitUntilReady();
+
+    final state = container.read(trackingNotifierProvider);
+    expect(state.isTracking, isTrue);
+    expect(state.activeTripId, 'dest-restored');
+    expect(geofence.registerCount, 1);
+    expect(
+      container.read(tripNotifierProvider).activeTrip?.id,
+      'trip-restored',
+    );
   });
 
   test('starts tracking and registers the geofence', () async {
@@ -176,5 +203,46 @@ void main() {
 
     expect(container.read(alarmNotifierProvider).isActive, isTrue);
     expect(container.read(alarmNotifierProvider).destination?.name, 'Office');
+  });
+
+  test('route recording is opt-in and accumulates breadcrumbs', () async {
+    settingsRepository.state = const SettingsState(routeRecordingEnabled: true);
+    await selectDestination();
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.toggleTracking();
+
+    locationService.emitPosition(
+      testPosition(latitude: 52.521, longitude: 13.406),
+    );
+    locationService.emitPosition(
+      testPosition(latitude: 52.522, longitude: 13.407),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final active = container.read(tripNotifierProvider).activeTrip!;
+    expect(active.route.length, greaterThanOrEqualTo(2));
+    expect(active.distanceMeters, greaterThan(0));
+
+    await notifier.stopTracking();
+
+    final history = container.read(tripNotifierProvider).history.single;
+    expect(history.route.length, greaterThanOrEqualTo(2));
+    expect(history.distanceMeters, greaterThan(0));
+  });
+
+  test('route recording stays off by default', () async {
+    await selectDestination();
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.toggleTracking();
+
+    locationService.emitPosition(
+      testPosition(latitude: 52.521, longitude: 13.406),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await notifier.stopTracking();
+
+    final history = container.read(tripNotifierProvider).history.single;
+    expect(history.route, isEmpty);
+    expect(history.distanceMeters, isNull);
   });
 }

@@ -44,7 +44,7 @@ final class LocationNotifierProvider
   }
 }
 
-String _$locationNotifierHash() => r'a792ddd7291e2a1eed0af40a7b7269be455a1295';
+String _$locationNotifierHash() => r'3229993c9f38aebd1332fc9933466d3d43b0374d';
 
 /// Manages the list of saved destinations and the selected trip.
 

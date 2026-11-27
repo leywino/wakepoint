@@ -1,4 +1,5 @@
 import 'package:wakepoint/models/place.dart';
+
 import 'google_place.dart';
 
 class GooglePlace implements Place {

@@ -26,6 +26,5 @@ class GooglePlaceDto extends Equatable {
   Map<String, dynamic> toJson() => _$GooglePlaceDtoToJson(this);
 
   @override
-  List<Object?> get props =>
-      [formattedAddress, location, rating, displayName];
+  List<Object?> get props => [formattedAddress, location, rating, displayName];
 }

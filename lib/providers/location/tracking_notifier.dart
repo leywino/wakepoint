@@ -1,8 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/models/geofence.dart';
 import 'package:wakepoint/models/location_model.dart';
+import 'package:wakepoint/models/trip_model.dart';
 import 'package:wakepoint/providers/alarm/alarm_notifier.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/location/geofence_repository.dart';
@@ -13,22 +18,45 @@ import 'package:wakepoint/providers/location/tracking_state.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
+import 'package:wakepoint/services/live_activity_service.dart';
 import 'package:wakepoint/services/notification_service.dart';
+import 'package:wakepoint/services/widget_service.dart';
 import 'package:wakepoint/utils/error_handler.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 import 'package:wakepoint/utils/logger.dart';
+import 'package:wakepoint/utils/radius_calculator.dart';
 
 part 'tracking_notifier.g.dart';
 
 /// Owns the active trip lifecycle: starting/stopping monitoring, restoring a
 /// trip after a cold start, and translating geofence events into alarms.
+///
+/// This is the single authoritative arrival path. Geofence events and any
+/// future location-update path must call [_handleGeofenceEvent] rather than
+/// triggering the alarm directly.
 @Riverpod(keepAlive: true, name: 'trackingNotifierProvider')
 class TrackingNotifier extends _$TrackingNotifier {
+  bool _liveActivityStarted = false;
+  StreamSubscription<Position>? _routeSubscription;
+  final List<TripPoint> _routePoints = [];
+  double _recordedDistanceMeters = 0;
+  DateTime? _lastRoutePersistAt;
+  final Completer<void> _ready = Completer<void>();
+
+  /// Completes after notification setup and persisted-trip restoration finish.
+  /// Deep links arriving during a cold start wait for this so a stop action is
+  /// not lost because tracking had not been restored yet.
+  Future<void> waitUntilReady() => _ready.future;
+
   @override
   TrackingState build() {
     final geofence = ref.watch(geofenceRepositoryProvider);
     geofence.setEventHandler(_handleGeofenceEvent);
-    ref.onDispose(() => geofence.setEventHandler(null));
+    ref.onDispose(() {
+      geofence.setEventHandler(null);
+      _routeSubscription?.cancel();
+      if (!_ready.isCompleted) _ready.complete();
+    });
 
     ref.listen<SettingsState>(settingsNotifierProvider, _onSettingsChanged);
     // If the destination for the active trip disappears (or selection is
@@ -40,8 +68,13 @@ class TrackingNotifier extends _$TrackingNotifier {
     });
 
     Future.microtask(() async {
-      await _initializeNotifications();
-      await _restoreActiveTrip();
+      try {
+        await _initializeNotifications();
+        if (!ref.mounted) return;
+        await _restoreActiveTrip();
+      } finally {
+        if (!_ready.isCompleted) _ready.complete();
+      }
     });
 
     return const TrackingState();
@@ -52,10 +85,16 @@ class TrackingNotifier extends _$TrackingNotifier {
   GeofenceRepository get _geofence => ref.read(geofenceRepositoryProvider);
   NotificationService get _notifications =>
       ref.read(notificationServiceProvider);
+  WidgetService get _widget => ref.read(widgetServiceProvider);
+  LiveActivityService get _liveActivity =>
+      ref.read(liveActivityServiceProvider);
 
   Future<void> _initializeNotifications() async {
     try {
-      await _notifications.initialize(onStopTracking: stopTracking);
+      await _notifications.initialize(
+        onStopTracking: stopTracking,
+        onAlarmNotificationTap: _onAlarmNotificationTap,
+      );
     } catch (error, stackTrace) {
       ErrorHandler.report(
         error,
@@ -65,7 +104,15 @@ class TrackingNotifier extends _$TrackingNotifier {
     }
   }
 
+  Future<void> _onAlarmNotificationTap() async {
+    if (!ref.mounted) return;
+    ref
+        .read(alarmNotifierProvider.notifier)
+        .checkSnoozeExpired(isTracking: state.isTracking);
+  }
+
   Future<void> _restoreActiveTrip() async {
+    if (!ref.mounted) return;
     String? activeTripId;
     try {
       activeTripId = _locationRepository.loadActiveTripId();
@@ -77,13 +124,23 @@ class TrackingNotifier extends _$TrackingNotifier {
       );
     }
 
+    final persistedTrip = ref.read(tripNotifierProvider).activeTrip;
+    // Reconcile both halves of the persisted state. Older builds only stored
+    // the destination id; newer builds also store the full active trip.
+    activeTripId ??= persistedTrip?.destinationId;
+
     if (activeTripId != null) {
       final locations = ref.read(locationNotifierProvider).locations;
       final index = locations.indexWhere(
-        (location) => _tripIdFor(location) == activeTripId,
+        (location) => location.stableId == activeTripId,
       );
       if (index < 0) {
         await _clearActiveTripId();
+        if (!ref.mounted) return;
+        final stale = ref.read(tripNotifierProvider).activeTrip;
+        if (stale != null && stale.isActive) {
+          await ref.read(tripNotifierProvider.notifier).cancelActiveTrip();
+        }
       } else {
         final target = locations[index];
         ref.read(locationNotifierProvider.notifier).setSelectedLocation(index);
@@ -93,7 +150,13 @@ class TrackingNotifier extends _$TrackingNotifier {
             await _safeShowTrackingNotification(target);
           }
           if (!ref.mounted) return;
+          // Ensure the trip record exists after process death.
+          ref.read(tripNotifierProvider.notifier).startTrip(target);
           state = state.copyWith(isTracking: true, activeTripId: activeTripId);
+          _startRouteRecording(
+            existing: ref.read(tripNotifierProvider).activeTrip,
+          );
+          await _syncPresence();
         } catch (error, stackTrace) {
           ErrorHandler.report(
             error,
@@ -102,6 +165,10 @@ class TrackingNotifier extends _$TrackingNotifier {
           );
           await _safeRemoveGeofence();
           await _clearActiveTripId();
+          final stale = ref.read(tripNotifierProvider).activeTrip;
+          if (stale != null && stale.isActive) {
+            await ref.read(tripNotifierProvider.notifier).cancelActiveTrip();
+          }
         }
       }
     }
@@ -116,6 +183,9 @@ class TrackingNotifier extends _$TrackingNotifier {
         tag: 'TrackingNotifier',
       );
     }
+
+    _onAlarmNotificationTap();
+    await _syncPresence();
   }
 
   Future<void> toggleTracking() async {
@@ -146,11 +216,21 @@ class TrackingNotifier extends _$TrackingNotifier {
       activeTripId: tripId,
       lastKnownPosition: state.lastKnownPosition,
     );
+    _startRouteRecording();
+    await _syncPresence();
   }
 
   Future<bool> _startTracking(LocationModel target) async {
     try {
-      if (!await _geofence.canUseFullScreenIntent()) {
+      final capability = await _geofence.capability();
+      if (!capability.supported) {
+        throw const GeofenceRegistrationException(
+          'Destination monitoring is not available on this device',
+        );
+      }
+
+      if (!await _geofence.canUseFullScreenIntent() &&
+          _requiresFullScreenIntent) {
         await _geofence.openAlarmPresentationSettings();
         Fluttertoast.showToast(
           msg: 'Allow WakePoint alarm notifications and full-screen access, then start again.',
@@ -205,9 +285,14 @@ class TrackingNotifier extends _$TrackingNotifier {
     }
   }
 
-  Future<void> stopTracking() async {
+  Future<void> stopTracking({bool recordCancellation = true}) async {
     final wasTracking = state.isTracking;
     final alarmWasActive = ref.read(alarmNotifierProvider).isActive;
+    final route = _routePoints.length > 1
+        ? List<TripPoint>.unmodifiable(_routePoints)
+        : null;
+    final distance = route == null ? null : _recordedDistanceMeters;
+    _stopRouteRecording();
     state = const TrackingState();
 
     await _clearActiveTripId();
@@ -224,11 +309,29 @@ class TrackingNotifier extends _$TrackingNotifier {
     }
 
     if (wasTracking) {
-      await ref
-          .read(tripNotifierProvider.notifier)
-          .completeActiveTrip(alarmTriggered: alarmWasActive);
+      final notifier = ref.read(tripNotifierProvider.notifier);
+      if (alarmWasActive) {
+        await notifier.completeActiveTrip(
+          alarmTriggered: true,
+          distanceMeters: distance,
+          route: route,
+        );
+      } else {
+        await notifier.cancelActiveTrip(distanceMeters: distance, route: route);
+      }
     }
-    ref.read(alarmNotifierProvider.notifier).dismiss();
+    await ref.read(alarmNotifierProvider.notifier).dismiss();
+    if (recordCancellation) {
+      await _syncPresence();
+    }
+  }
+
+  /// Called by screens when the app resumes, so a snoozed alarm that came due
+  /// while the app was backgrounded is presented again.
+  void checkSnoozeExpired() {
+    ref
+        .read(alarmNotifierProvider.notifier)
+        .checkSnoozeExpired(isTracking: state.isTracking);
   }
 
   Future<void> _clearActiveTripId() async {
@@ -273,24 +376,134 @@ class TrackingNotifier extends _$TrackingNotifier {
     final approachRadius = settings.isNotificationThresholdEnabled
         ? settings.notificationDistanceThresholdKm * 1000 + radius
         : 0.0;
-    return _geofence.register(
-      tripId: _tripIdFor(target),
-      name: target.name,
-      latitude: target.latitude,
-      longitude: target.longitude,
-      arrivalRadiusMeters: radius,
-      approachRadiusMeters: approachRadius,
+    return _geofence.registerRegion(
+      GeofenceRegion(
+        tripId: _tripIdFor(target),
+        name: target.name,
+        latitude: target.latitude,
+        longitude: target.longitude,
+        arrivalRadiusMeters: radius,
+        approachRadiusMeters: approachRadius,
+      ),
     );
   }
 
   double _effectiveRadius(LocationModel target) =>
-      target.radius < 100 ? 100.0 : target.radius;
+      effectiveArrivalRadius(target.radius);
 
-  String _tripIdFor(LocationModel target) {
-    return target.createdAt?.toIso8601String() ??
-        state.activeTripId ??
-        '${target.name}-${target.latitude}-${target.longitude}';
+  double? _lastRouteLatitude;
+  double? _lastRouteLongitude;
+
+  void _startRouteRecording({TripModel? existing}) {
+    _routeSubscription?.cancel();
+    _routeSubscription = null;
+    _routePoints.clear();
+    _recordedDistanceMeters = 0;
+    _lastRouteLatitude = null;
+    _lastRouteLongitude = null;
+    _lastRoutePersistAt = null;
+
+    if (!ref.read(settingsNotifierProvider).routeRecordingEnabled) return;
+
+    final persistedRoute = existing?.route;
+    if (persistedRoute != null && persistedRoute.isNotEmpty) {
+      _routePoints.addAll(persistedRoute);
+      _recordedDistanceMeters = existing?.distanceMeters ?? 0;
+      final last = persistedRoute.last;
+      _lastRouteLatitude = last.latitude;
+      _lastRouteLongitude = last.longitude;
+    } else {
+      final initial = state.lastKnownPosition;
+      if (initial != null) _appendRoutePosition(initial);
+    }
+
+    try {
+      _routeSubscription = ref
+          .read(locationServiceProvider)
+          .positionStream()
+          .listen(
+            _onRoutePosition,
+            onError: (Object error, StackTrace stackTrace) {
+              log(
+                'Route recording stream stopped: $error',
+                tag: 'TrackingNotifier',
+              );
+            },
+          );
+    } catch (error, stackTrace) {
+      // Route breadcrumbs are optional; never block the trip on the stream.
+      ErrorHandler.report(
+        error,
+        stackTrace: stackTrace,
+        tag: 'TrackingNotifier',
+      );
+    }
   }
+
+  void _stopRouteRecording() {
+    _routeSubscription?.cancel();
+    _routeSubscription = null;
+  }
+
+  void _onRoutePosition(Position position) {
+    if (!ref.mounted || !state.isTracking) return;
+    if (!position.latitude.isFinite ||
+        !position.longitude.isFinite ||
+        position.latitude.abs() > 90 ||
+        position.longitude.abs() > 180) {
+      return;
+    }
+    _appendRoutePosition(position);
+    final now = DateTime.now();
+    final last = _lastRoutePersistAt;
+    if (last != null && now.difference(last) < const Duration(seconds: 20)) {
+      return;
+    }
+    _lastRoutePersistAt = now;
+    ref
+        .read(tripNotifierProvider.notifier)
+        .updateActiveRoute(
+          route: List<TripPoint>.of(_routePoints),
+          distanceMeters: _recordedDistanceMeters,
+        )
+        .catchError((Object error, StackTrace stackTrace) {
+          ErrorHandler.report(
+            error,
+            stackTrace: stackTrace,
+            tag: 'TrackingNotifier',
+          );
+        });
+  }
+
+  void _appendRoutePosition(Position position) {
+    final previousLat = _lastRouteLatitude;
+    final previousLng = _lastRouteLongitude;
+    if (previousLat != null && previousLng != null) {
+      _recordedDistanceMeters += ref
+          .read(locationServiceProvider)
+          .calculateDistance(
+            previousLat,
+            previousLng,
+            position.latitude,
+            position.longitude,
+          );
+    }
+    _routePoints.add(
+      TripPoint(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        recordedAt: position.timestamp,
+        accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
+      ),
+    );
+    _lastRouteLatitude = position.latitude;
+    _lastRouteLongitude = position.longitude;
+  }
+
+  bool get _requiresFullScreenIntent =>
+      defaultTargetPlatform == TargetPlatform.android;
+
+  String _tripIdFor(LocationModel target) => target.stableId;
 
   void _onSettingsChanged(SettingsState? previous, SettingsState next) {
     if (previous == null || !state.isTracking) return;
@@ -327,6 +540,16 @@ class TrackingNotifier extends _$TrackingNotifier {
         );
       }
     }
+
+    if (previous.routeRecordingEnabled != next.routeRecordingEnabled) {
+      if (next.routeRecordingEnabled) {
+        _startRouteRecording(
+          existing: ref.read(tripNotifierProvider).activeTrip,
+        );
+      } else {
+        _stopRouteRecording();
+      }
+    }
   }
 
   LocationModel? _activeTarget() {
@@ -334,29 +557,56 @@ class TrackingNotifier extends _$TrackingNotifier {
     final tripId = state.activeTripId;
     if (tripId != null) {
       for (final location in locations) {
-        if (_tripIdFor(location) == tripId) return location;
+        if (location.stableId == tripId) return location;
       }
     }
     final selected = ref.read(locationNotifierProvider).selectedLocation;
     return selected;
   }
 
-  Future<void> _handleGeofenceEvent(Map<String, dynamic> event) async {
-    if (event['type'] != 'arrival') return;
-    final tripId = event['tripId']?.toString();
-    final name = event['name']?.toString();
-    final locations = ref.read(locationNotifierProvider).locations;
-
-    LocationModel? target;
-    for (final location in locations) {
-      if ((tripId != null && _tripIdFor(location) == tripId) ||
-          (tripId == null && location.name == name)) {
-        target = location;
-        break;
-      }
+  Future<void> _handleGeofenceEvent(Map<String, dynamic> raw) async {
+    final event = GeofenceEvent.tryParse(raw);
+    if (event == null) return;
+    if (event.isError) {
+      log(
+        'Geofence error: ${event.message ?? 'unknown'}',
+        tag: 'TrackingNotifier',
+      );
+      return;
     }
-    target ??= ref.read(locationNotifierProvider).selectedLocation;
 
+    final activeTripId = state.activeTripId;
+    if (activeTripId != null &&
+        event.tripId != null &&
+        event.tripId != activeTripId) {
+      log(
+        'Ignoring geofence event for ${event.tripId}; active trip is '
+        '$activeTripId.',
+        tag: 'TrackingNotifier',
+      );
+      return;
+    }
+
+    if (event.isApproach) {
+      if (!state.isTracking) return;
+      state = state.copyWith(
+        isApproaching: true,
+        lastEventDistanceMeters: event.distanceMeters,
+        lastEventAt: DateTime.now(),
+      );
+      await _syncPresence();
+      return;
+    }
+
+    if (!event.isArrival) return;
+    if (!state.isTracking) {
+      log(
+        'Received destination arrival without an active trip.',
+        tag: 'TrackingNotifier',
+      );
+      return;
+    }
+    final target = _activeTarget();
     if (target == null) {
       log(
         'Received destination arrival without a saved destination.',
@@ -364,6 +614,67 @@ class TrackingNotifier extends _$TrackingNotifier {
       );
       return;
     }
+    state = state.copyWith(
+      isApproaching: false,
+      lastEventDistanceMeters: event.distanceMeters,
+      lastEventAt: DateTime.now(),
+    );
     ref.read(alarmNotifierProvider.notifier).trigger(target);
+    await _syncPresence();
+  }
+
+  Future<void> _syncPresence() async {
+    if (!ref.mounted) return;
+    final target = _activeTarget();
+    final distance = state.hasFreshDistance
+        ? state.lastEventDistanceMeters
+        : null;
+    final tracking = state.isTracking;
+    final activeTripId = state.activeTripId;
+    final isApproaching = state.isApproaching;
+    final widget = _widget;
+    final liveActivity = _liveActivity;
+
+    await widget.update(
+      isTracking: tracking,
+      destinationName: target?.name,
+      tripId: activeTripId,
+      distanceMeters: distance,
+      isApproaching: isApproaching,
+      updatedAt: state.lastEventAt,
+    );
+    if (!ref.mounted) return;
+
+    if (!tracking || target == null) {
+      await liveActivity.end(tripId: activeTripId ?? '', completed: false);
+      _liveActivityStarted = false;
+      return;
+    }
+
+    final tripId = activeTripId ?? target.stableId;
+    try {
+      if (_liveActivityStarted) {
+        await liveActivity.update(
+          tripId: tripId,
+          destinationName: target.name,
+          distanceMeters: distance,
+          isApproaching: isApproaching,
+        );
+      } else {
+        await liveActivity.start(
+          tripId: tripId,
+          destinationName: target.name,
+          distanceMeters: distance,
+          isApproaching: isApproaching,
+        );
+        _liveActivityStarted = true;
+      }
+    } catch (error, stackTrace) {
+      ErrorHandler.report(
+        error,
+        stackTrace: stackTrace,
+        tag: 'TrackingNotifier',
+      );
+    }
   }
 }

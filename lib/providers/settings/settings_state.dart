@@ -15,6 +15,8 @@ abstract class SettingsState with _$SettingsState {
 
   const factory SettingsState({
     @Default(AppTheme.system) AppTheme theme,
+    @Default(false) bool onboardingCompleted,
+    @Default(false) bool routeRecordingEnabled,
     @Default(true) bool enableAlarmVibration,
     @Default(true) bool enablePersistentNotification,
     @Default(false) bool useOverlayAlarmFeature,

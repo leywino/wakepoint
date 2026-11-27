@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/controller/google_search_provider.dart';
 import 'package:wakepoint/models/location_model.dart';
+import 'package:wakepoint/models/transport_mode.dart';
 import 'package:wakepoint/providers/location/location_notifier.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:wakepoint/models/place.dart';
 import 'package:wakepoint/widgets/auto_complete_textfield.dart';
+import 'package:wakepoint/utils/radius_calculator.dart';
 import 'package:wakepoint/utils/utils.dart';
 import 'package:wakepoint/widgets/map_widget.dart';
 
@@ -38,6 +40,8 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
   String? _selectedLocationName;
   double _radius = 150;
   DateTime? _originalCreatedAt;
+  TransportMode _transportMode = TransportMode.bus;
+  bool _radiusManuallyEdited = false;
 
   Future<void> _updateLocation(String name, LatLng latLng) async {
     setState(() {
@@ -87,8 +91,11 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
       longitude: _selectedLatLng!.longitude,
       isEnabled: widget.locationToEdit?.isEnabled ?? true,
       radius: _radius,
-      // Preserve the original creation time when editing so the trip id
-      // stays stable. New destinations get their id from the notifier.
+      transportMode: _transportMode,
+      // Preserve the identity and creation time when editing so trip ids and
+      // deep links stay stable. New destinations get their id from the
+      // notifier.
+      id: widget.locationToEdit?.id,
       createdAt: widget.locationToEdit?.createdAt,
     );
 
@@ -114,7 +121,8 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
         widget.locationToEdit!.latitude,
         widget.locationToEdit!.longitude,
       );
-      _radius = widget.locationToEdit!.radius;
+      _radius = effectiveArrivalRadius(widget.locationToEdit!.radius);
+      _transportMode = widget.locationToEdit!.transportMode;
       _originalCreatedAt = widget.locationToEdit!.createdAt;
     } else {
       _selectedLatLng = LatLng(
@@ -164,6 +172,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
         body: Column(
           children: [
             _buildSearchField(context),
+            _buildTransportSelector(context),
             Expanded(
               child: MapWidget(
                 initialPosition: _selectedLatLng!,
@@ -171,6 +180,8 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
                 onMapCreated: (controller) => _mapController = controller,
                 selectedLatLng: _selectedLatLng,
                 radius: _radius,
+                currentPosition: widget.initialPosition,
+                showRecenterControl: true,
                 onTap: (latLng) async {
                   final name = await _reverseGeocode(
                     latLng.latitude,
@@ -181,6 +192,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
                 onRadiusChanged: (radius) {
                   setState(() {
                     _radius = radius;
+                    _radiusManuallyEdited = true;
                   });
                 },
               ),
@@ -190,6 +202,87 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildTransportSelector(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(s16, s10, s16, s10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: .4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'How are you travelling?',
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: s8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final mode in TransportMode.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: s8),
+                    child: ChoiceChip(
+                      avatar: Icon(_iconFor(mode), size: 18),
+                      label: Text(mode.label),
+                      selected: _transportMode == mode,
+                      onSelected: (_) => _selectTransportMode(mode),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: s6),
+          Text(
+            _radiusManuallyEdited
+                ? 'Radius manually set to ${_radius.round()} m.'
+                : 'Suggested radius for ${_transportMode.label}: '
+                      '${suggestedEffectiveRadius(_transportMode).round()} m'
+                      '${suggestionWasClamped(_transportMode) ? ' (platform minimum)' : ''}.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _selectTransportMode(TransportMode mode) {
+    if (mode == _transportMode) return;
+    final radius = suggestedEffectiveRadius(mode);
+    setState(() {
+      _transportMode = mode;
+      _radius = radius;
+      _radiusManuallyEdited = false;
+    });
+    Fluttertoast.showToast(
+      msg:
+          'Radius set to ${radius.round()} m for ${mode.label}. '
+          'Move the slider to override.',
+    );
+  }
+
+  IconData _iconFor(TransportMode mode) {
+    switch (mode) {
+      case TransportMode.walking:
+        return Icons.directions_walk;
+      case TransportMode.bus:
+        return Icons.directions_bus;
+      case TransportMode.train:
+        return Icons.train;
+      case TransportMode.car:
+        return Icons.directions_car;
+      case TransportMode.bicycle:
+        return Icons.directions_bike;
+    }
   }
 
   Widget _buildSearchField(BuildContext context) {

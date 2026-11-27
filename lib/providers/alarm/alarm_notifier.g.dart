@@ -47,7 +47,7 @@ final class AlarmNotifierProvider
   }
 }
 
-String _$alarmNotifierHash() => r'6479d250513e5199be956ad3a2adb90ad81451a7';
+String _$alarmNotifierHash() => r'616af289c4391f6e913e5d44c7ffeccbebd806f9';
 
 /// Holds the destination that triggered the wake-up alarm. Screens listen to
 /// this provider instead of registering a callback on the tracking provider.

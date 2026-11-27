@@ -47,7 +47,7 @@ final class SettingsNotifierProvider
   }
 }
 
-String _$settingsNotifierHash() => r'f7dc10f90f28e7a1b4971858dac5f71eb334c360';
+String _$settingsNotifierHash() => r'2964d733845ac462e0d8a6181cb22c33032dd7ae';
 
 /// Owns the user's settings and persists every change through
 /// [SettingsRepository].

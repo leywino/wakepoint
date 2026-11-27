@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:geolocator/geolocator.dart';
+import 'package:wakepoint/models/geofence.dart';
 import 'package:wakepoint/models/location_model.dart';
 import 'package:wakepoint/models/trip_model.dart';
 import 'package:wakepoint/providers/location/geofence_repository.dart';
@@ -84,13 +87,20 @@ class FakeLocationRepository implements LocationRepository {
   Future<void> saveActiveTripId(String? tripId) async {
     activeTripId = tripId;
   }
+
+  @override
+  Future<void> clear() async {
+    locations = [];
+    activeTripId = null;
+  }
 }
 
 class FakeTripRepository implements TripRepository {
-  FakeTripRepository([List<TripModel>? history])
+  FakeTripRepository([List<TripModel>? history, this.activeTrip])
     : history = List.of(history ?? const []);
 
   List<TripModel> history;
+  TripModel? activeTrip;
   int saveCount = 0;
 
   @override
@@ -100,6 +110,20 @@ class FakeTripRepository implements TripRepository {
   Future<void> saveHistory(List<TripModel> trips) async {
     history = List.of(trips);
     saveCount++;
+  }
+
+  @override
+  TripModel? loadActiveTrip() => activeTrip;
+
+  @override
+  Future<void> saveActiveTrip(TripModel? trip) async {
+    activeTrip = trip;
+  }
+
+  @override
+  Future<void> clear() async {
+    history = [];
+    activeTrip = null;
   }
 }
 
@@ -154,6 +178,14 @@ class FakeGeofenceRepository implements GeofenceRepository {
 
   @override
   Future<Map<String, dynamic>?> consumePendingEvent() async => pendingEvent;
+
+  @override
+  Future<GeofenceCapability> capability() async => const GeofenceCapability(
+    supported: true,
+    fullScreenIntentSupported: true,
+    maxMonitoredRegions: 20,
+    minimumRadiusMeters: 100,
+  );
 }
 
 class FakeNotificationService implements NotificationService {
@@ -166,6 +198,7 @@ class FakeNotificationService implements NotificationService {
   @override
   Future<void> initialize({
     required Future<void> Function() onStopTracking,
+    Future<void> Function()? onAlarmNotificationTap,
   }) async {
     initialized = true;
     this.onStopTracking = onStopTracking;
@@ -185,6 +218,25 @@ class FakeNotificationService implements NotificationService {
   Future<void> cancelAlarmNotification() async {
     cancelledAlarm = true;
   }
+
+  DateTime? snoozeScheduledAt;
+  Duration? lastSnoozeDelay;
+  bool cancelledSnooze = false;
+
+  @override
+  Future<DateTime> scheduleSnooze({
+    required LocationModel destination,
+    required Duration delay,
+  }) async {
+    lastSnoozeDelay = delay;
+    snoozeScheduledAt = DateTime.now().add(delay);
+    return snoozeScheduledAt!;
+  }
+
+  @override
+  Future<void> cancelSnooze() async {
+    cancelledSnooze = true;
+  }
 }
 
 class FakeLocationService extends LocationService {
@@ -198,6 +250,13 @@ class FakeLocationService extends LocationService {
   bool backgroundPermission;
   LocationPermission permission;
   LocationAccuracy? lastRequestedAccuracy;
+  final StreamController<Position> _positions =
+      StreamController<Position>.broadcast();
+
+  /// Emits a breadcrumb as if the platform location stream produced it.
+  void emitPosition(Position value) => _positions.add(value);
+
+  void closePositionStream() => _positions.close();
 
   @override
   Future<Position> getCurrentPosition({
@@ -223,6 +282,10 @@ class FakeLocationService extends LocationService {
   ) {
     return Geolocator.distanceBetween(startLat, startLng, endLat, endLng);
   }
+
+  @override
+  Stream<Position> positionStream({int distanceFilter = 30}) =>
+      _positions.stream;
 }
 
 class FakeAlarmService extends AlarmService {

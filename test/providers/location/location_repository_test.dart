@@ -91,4 +91,50 @@ void main() {
     await repository.saveActiveTripId(null);
     expect(repository.loadActiveTripId(), isNull);
   });
+
+  test('writes a versioned envelope and migrates missing ids', () async {
+    final prefs = await prefsWith({
+      'saved_locations': jsonEncode([
+        {
+          'name': 'Legacy',
+          'latitude': 10,
+          'longitude': 20,
+          'isEnabled': true,
+          'radius': 150,
+          'createdAt': '2026-01-02T03:04:05.000Z',
+        },
+      ]),
+    });
+    final repository = SharedPreferencesLocationRepository(prefs);
+
+    final migrated = repository.loadLocations().single;
+    expect(migrated.stableId, isNotEmpty);
+    expect(migrated.transportMode.name, 'bus');
+
+    await repository.saveLocations([migrated]);
+    final document =
+        jsonDecode(prefs.getString('saved_locations')!) as Map<String, dynamic>;
+    expect(document['schemaVersion'], kLocationsSchemaVersion);
+    expect(document['locations'], hasLength(1));
+  });
+
+  test('clear removes destinations and the active trip id', () async {
+    final prefs = await prefsWith({});
+    final repository = SharedPreferencesLocationRepository(prefs);
+    await repository.saveLocations([
+      LocationModel(
+        name: 'Home',
+        latitude: 1,
+        longitude: 2,
+        isEnabled: true,
+        radius: 150,
+      ),
+    ]);
+    await repository.saveActiveTripId('dest');
+
+    await repository.clear();
+
+    expect(repository.loadLocations(), isEmpty);
+    expect(repository.loadActiveTripId(), isNull);
+  });
 }

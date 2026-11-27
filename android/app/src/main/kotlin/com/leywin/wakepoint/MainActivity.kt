@@ -22,9 +22,12 @@ import org.json.JSONObject
 class MainActivity : FlutterActivity() {
     private var ringtone: Ringtone? = null
     private var geofenceChannel: MethodChannel? = null
+    private var deepLinkChannel: MethodChannel? = null
+    private var initialDeepLink: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initialDeepLink = intent?.dataString
         showAlarmOverLockScreen(intent)
     }
 
@@ -71,8 +74,76 @@ class MainActivity : FlutterActivity() {
                         openAlarmPresentationSettings()
                         result.success(null)
                     }
+                    "capability" -> result.success(geofenceCapability())
                     else -> result.notImplemented()
                 }
+            }
+        }
+
+        deepLinkChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DEEPLINK_CHANNEL,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialLink" -> {
+                        result.success(initialDeepLink)
+                        initialDeepLink = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WIDGET_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "update" -> {
+                    val prefs = getSharedPreferences(
+                        WakePointWidgetProvider.PREFS_NAME,
+                        MODE_PRIVATE,
+                    )
+                    prefs.edit()
+                        .putBoolean(
+                            WakePointWidgetProvider.KEY_TRACKING,
+                            call.argument<Boolean>("isTracking") ?: false,
+                        )
+                        .putString(
+                            WakePointWidgetProvider.KEY_DESTINATION,
+                            call.argument<String>("destinationName"),
+                        )
+                        .putString(
+                            WakePointWidgetProvider.KEY_TRIP_ID,
+                            call.argument<String>("tripId"),
+                        )
+                        .putString(
+                            WakePointWidgetProvider.KEY_DISTANCE,
+                            call.argument<Double>("distanceMeters")?.toString(),
+                        )
+                        .putLong(
+                            WakePointWidgetProvider.KEY_UPDATED_AT,
+                            call.argument<Long>("updatedAt")
+                                ?: System.currentTimeMillis(),
+                        )
+                        .putBoolean(
+                            WakePointWidgetProvider.KEY_APPROACHING,
+                            call.argument<Boolean>("isApproaching") ?: false,
+                        )
+                        .apply()
+                    WakePointWidgetProvider.updateAll(this)
+                    result.success(null)
+                }
+                "clear" -> {
+                    getSharedPreferences(
+                        WakePointWidgetProvider.PREFS_NAME,
+                        MODE_PRIVATE,
+                    ).edit().clear().apply()
+                    WakePointWidgetProvider.updateAll(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
     }
@@ -81,6 +152,17 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         showAlarmOverLockScreen(intent)
+        val deepLink = intent.dataString
+        if (deepLink != null) {
+            val channel = deepLinkChannel
+            if (channel != null) {
+                channel.invokeMethod("deepLink", deepLink)
+            } else {
+                // The activity exists but its Flutter engine is not attached
+                // yet; keep the link for the upcoming getInitialLink call.
+                initialDeepLink = deepLink
+            }
+        }
         val eventType = intent.getStringExtra(GeofenceBroadcastReceiver.EXTRA_EVENT_TYPE)
         if (eventType != null) {
             geofenceChannel?.invokeMethod(
@@ -112,8 +194,7 @@ class MainActivity : FlutterActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 }
 
-    private fun hasAlarmPresentationAccess(): Boolean {
-        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+    private fun hasAlarmPresentationAccess(): Boolean {        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.createNotificationChannel(
                 android.app.NotificationChannel(
@@ -293,6 +374,27 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun geofenceCapability(): Map<String, Any> {
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.createNotificationChannel(
+                android.app.NotificationChannel(
+                    GeofenceBroadcastReceiver.ALARM_CHANNEL,
+                    "Destination alarm",
+                    android.app.NotificationManager.IMPORTANCE_HIGH,
+                ),
+            )
+        }
+        return mapOf(
+            "supported" to true,
+            "fullScreenIntentSupported" to hasAlarmPresentationAccess(),
+            // Play Services allows 100 geofences per app; WakePoint uses at
+            // most two (arrival + approach) for one destination.
+            "maxMonitoredRegions" to 100,
+            "minimumRadiusMeters" to 100.0,
+        )
+    }
+
     private fun playTone(type: String, result: MethodChannel.Result) {
         val soundType = when (type) {
             "alarm" -> RingtoneManager.TYPE_ALARM
@@ -314,5 +416,7 @@ class MainActivity : FlutterActivity() {
         private const val ALARMCHANNEL = "com.leywin.wakepoint/alarm"
         private const val RINGTONECHANNEL = "com.leywin.wakepoint/tone"
         private const val GEOFENCE_CHANNEL = "com.leywin.wakepoint/geofencing"
+        private const val DEEPLINK_CHANNEL = "com.leywin.wakepoint/deeplinks"
+        private const val WIDGET_CHANNEL = "com.leywin.wakepoint/widget"
     }
 }

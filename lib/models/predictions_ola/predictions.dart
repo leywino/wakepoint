@@ -23,7 +23,8 @@ class Predictions extends Equatable {
     this.status,
   });
 
-  factory Predictions.fromJson(Map<String, dynamic> json) => _$PredictionsFromJson(json);
+  factory Predictions.fromJson(Map<String, dynamic> json) =>
+      _$PredictionsFromJson(json);
 
   Map<String, dynamic> toJson() => _$PredictionsToJson(this);
 
@@ -32,13 +33,12 @@ class Predictions extends Equatable {
     List<dynamic>? infoMessages,
     List<Prediction>? predictions,
     String? status,
-  }) =>
-      Predictions(
-        errorMessage: errorMessage ?? this.errorMessage,
-        infoMessages: infoMessages ?? this.infoMessages,
-        predictions: predictions ?? this.predictions,
-        status: status ?? this.status,
-      );
+  }) => Predictions(
+    errorMessage: errorMessage ?? this.errorMessage,
+    infoMessages: infoMessages ?? this.infoMessages,
+    predictions: predictions ?? this.predictions,
+    status: status ?? this.status,
+  );
 
   @override
   List<Object?> get props => [errorMessage, infoMessages, predictions, status];

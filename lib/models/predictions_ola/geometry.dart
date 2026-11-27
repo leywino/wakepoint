@@ -11,13 +11,13 @@ class Geometry extends Equatable {
 
   const Geometry({this.location});
 
-  factory Geometry.fromJson(Map<String, dynamic> json) => _$GeometryFromJson(json);
+  factory Geometry.fromJson(Map<String, dynamic> json) =>
+      _$GeometryFromJson(json);
 
   Map<String, dynamic> toJson() => _$GeometryToJson(this);
 
-  Geometry copyWith({Location? location}) => Geometry(
-        location: location ?? this.location,
-      );
+  Geometry copyWith({Location? location}) =>
+      Geometry(location: location ?? this.location);
 
   @override
   List<Object?> get props => [location];

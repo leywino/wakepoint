@@ -66,6 +66,18 @@ class LocationService {
     return Geolocator.distanceBetween(startLat, startLng, endLat, endLng);
   }
 
+  /// Continuous position updates are only used when the user explicitly opts
+  /// into route breadcrumbs. Geofence events remain the authoritative arrival
+  /// mechanism; this stream is never required for alarms.
+  Stream<Position> positionStream({int distanceFilter = 30}) {
+    return Geolocator.getPositionStream(
+      locationSettings: LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: distanceFilter,
+      ),
+    );
+  }
+
   Future<String> formatDistance({required double distance}) async {
     if (distance >= 1000) {
       return '${(distance / 1000).toStringAsFixed(1)} km';

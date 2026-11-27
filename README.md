@@ -45,6 +45,9 @@ WakePoint is a location-based alarm app designed especially for people who trave
 *  **Coordinate Support**: Directly add latitude and longitude as a location point.
 *  **Wakepoint Alarm**: Get notified when you're approaching your selected stop.
 *  **Background Location Tracking**: The app continues to track in the background while you sleep.
+*  **Trip History**: Completed and cancelled trips are stored with optional, opt-in route breadcrumbs and distance. Breadcrumbs are captured only while WakePoint is open.
+*  **Backup & Restore**: Export JSON backups (and GPX for recorded routes) and import them with duplicate-safe merge or replace.
+*  **Widget & Deep Links**: Android home-screen widget plus `wakepoint://start?locationId=…` and `wakepoint://stop` links.
 *  **Material Design UI**: Built with clean and modern Material Design components for a smooth and intuitive user experience.
 *  **Still in Development**: Expect improvements, and your bug reports or feature suggestions are highly appreciated.
 
@@ -56,11 +59,17 @@ WakePoint is a location-based alarm app designed especially for people who trave
 
 ##  Platform support
 
-Android is the currently supported platform for background destination
-monitoring and the wake-up alarm. An iOS project is included and builds, but
-geofencing, native alarm playback, and lock-screen alarms are not implemented
-yet. See [ios/PLATFORM_NOTES.md](ios/PLATFORM_NOTES.md) for the current status,
-iOS platform constraints, and suggested next steps.
+Android is the verified platform. It supports Play Services geofencing, the
+full-screen wake-up alarm, a home-screen widget, deep links, snooze,
+trip history and JSON/GPX backup export.
+
+The iOS project now contains native implementations for Core Location region
+monitoring, local arrival notifications, deep links and pending-event recovery.
+The iOS sound picker and home-screen widget are intentionally unavailable, and
+there is no Live Activity target. **The iOS target has not been built or tested
+on this machine (no macOS/Xcode).** See
+[ios/PLATFORM_NOTES.md](ios/PLATFORM_NOTES.md) for the exact status, platform
+constraints and remaining work.
 
 ##  Contributing
 

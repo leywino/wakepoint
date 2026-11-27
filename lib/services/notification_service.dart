@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/models/location_model.dart';
 import 'package:wakepoint/utils/exceptions.dart';
@@ -9,16 +11,32 @@ part 'notification_service.g.dart';
 
 const int trackingNotificationId = 1;
 const int alarmNotificationId = 0;
+const int snoozeNotificationId = 2;
+
+const String kAlarmNotificationCategory = 'wakepoint_alarm';
+const String kStopTrackingActionId = 'STOP_TRACKING';
 
 /// Testable boundary around local notifications.
 abstract class NotificationService {
-  Future<void> initialize({required Future<void> Function() onStopTracking});
+  Future<void> initialize({
+    required Future<void> Function() onStopTracking,
+    Future<void> Function()? onAlarmNotificationTap,
+  });
 
   Future<void> showTrackingNotification(LocationModel target);
 
   Future<void> cancelTrackingNotification();
 
   Future<void> cancelAlarmNotification();
+
+  /// Schedules a platform notification so snooze works even when the app is
+  /// suspended. Returns the time the alert is expected to fire.
+  Future<DateTime> scheduleSnooze({
+    required LocationModel destination,
+    required Duration delay,
+  });
+
+  Future<void> cancelSnooze();
 }
 
 class LocalNotificationService implements NotificationService {
@@ -31,18 +49,44 @@ class LocalNotificationService implements NotificationService {
   @override
   Future<void> initialize({
     required Future<void> Function() onStopTracking,
+    Future<void> Function()? onAlarmNotificationTap,
   }) async {
     if (_initialized) return;
     try {
       const androidSettings = AndroidInitializationSettings(
         'ic_stat_notification',
       );
-      const settings = InitializationSettings(android: androidSettings);
+      final darwinSettings = DarwinInitializationSettings(
+        // Permission prompts are owned by the staged permission flow so we do
+        // not ask twice or at an unexpected moment.
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+        notificationCategories: [
+          DarwinNotificationCategory(
+            kAlarmNotificationCategory,
+            actions: [
+              DarwinNotificationAction.plain(
+                kStopTrackingActionId,
+                'Stop trip',
+                options: {DarwinNotificationActionOption.foreground},
+              ),
+            ],
+          ),
+        ],
+      );
+      final settings = InitializationSettings(
+        android: androidSettings,
+        iOS: darwinSettings,
+        macOS: darwinSettings,
+      );
       await _plugin.initialize(
         settings: settings,
         onDidReceiveNotificationResponse: (response) {
-          if (response.actionId == 'STOP_TRACKING') {
+          if (response.actionId == kStopTrackingActionId) {
             onStopTracking();
+          } else {
+            onAlarmNotificationTap?.call();
           }
         },
       );
@@ -60,8 +104,16 @@ class LocalNotificationService implements NotificationService {
     }
   }
 
+  bool get _isApple =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
   @override
   Future<void> showTrackingNotification(LocationModel target) async {
+    // "Ongoing" notification is an Android concept. On iOS the tracking
+    // notification would be just another alert, so keep iOS quiet until the
+    // actually useful arrival/snooze notification.
+    if (_isApple) return;
     try {
       final androidDetails = AndroidNotificationDetails(
         kNotificationTrackingChannelId,
@@ -75,7 +127,7 @@ class LocalNotificationService implements NotificationService {
         onlyAlertOnce: true,
         actions: [
           const AndroidNotificationAction(
-            'STOP_TRACKING',
+            kStopTrackingActionId,
             'Stop trip',
             showsUserInterface: true,
           ),
@@ -113,9 +165,104 @@ class LocalNotificationService implements NotificationService {
   Future<void> cancelAlarmNotification() async {
     try {
       await _plugin.cancel(id: alarmNotificationId);
+      await cancelSnooze();
     } catch (error, stackTrace) {
       throw NotificationException(
         'Unable to cancel the alarm notification',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  @override
+  Future<DateTime> scheduleSnooze({
+    required LocationModel destination,
+    required Duration delay,
+  }) async {
+    try {
+      final now = tz.TZDateTime.now(tz.local);
+      final scheduled = now.add(delay);
+      final androidDetails = AndroidNotificationDetails(
+        kNotificationAlarmChannelId,
+        'Wake-up alarm',
+        channelDescription: 'WakePoint destination alarms',
+        importance: Importance.max,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.alarm,
+        icon: 'ic_stat_notification',
+        playSound: true,
+        enableVibration: true,
+        fullScreenIntent: true,
+        autoCancel: false,
+        ongoing: true,
+        actions: [
+          const AndroidNotificationAction(
+            kStopTrackingActionId,
+            'Stop trip',
+            showsUserInterface: true,
+          ),
+        ],
+      );
+      final details = NotificationDetails(
+        android: androidDetails,
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          presentSound: true,
+          categoryIdentifier: kAlarmNotificationCategory,
+        ),
+      );
+      var exact = false;
+      if (!_isApple) {
+        try {
+          exact =
+              await _plugin
+                  .resolvePlatformSpecificImplementation<
+                    AndroidFlutterLocalNotificationsPlugin
+                  >()
+                  ?.canScheduleExactNotifications() ??
+              false;
+        } catch (error) {
+          log(
+            'Unable to query exact alarm access: $error',
+            tag: 'NotificationService',
+          );
+        }
+      }
+      await _plugin.zonedSchedule(
+        id: snoozeNotificationId,
+        title: 'Wake up soon',
+        body: 'You are nearing ${destination.name}.',
+        scheduledDate: scheduled,
+        notificationDetails: details,
+        androidScheduleMode: exact
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: 'snooze:${destination.stableId}',
+      );
+      return scheduled;
+    } catch (error, stackTrace) {
+      throw NotificationException(
+        'Unable to schedule the snoozed alarm',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelSnooze() async {
+    try {
+      await _plugin.cancel(id: snoozeNotificationId);
+    } catch (error, stackTrace) {
+      log(
+        'Unable to cancel the snoozed alarm: $error',
+        tag: 'NotificationService',
+      );
+      throw NotificationException(
+        'Unable to cancel the snoozed alarm',
         cause: error,
         stackTrace: stackTrace,
       );

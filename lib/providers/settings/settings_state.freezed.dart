@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SettingsState {
 
- AppTheme get theme; bool get enableAlarmVibration; bool get enablePersistentNotification; bool get useOverlayAlarmFeature; double get notificationDistanceThresholdKm; bool get isNotificationThresholdEnabled; UnitSystem get preferredUnitSystem; int get alarmPlaybackDurationSeconds; AlarmSoundType get alarmSoundType; List<int> get alarmVibrationPattern; List<int> get alarmVibrationIntensities;
+ AppTheme get theme; bool get onboardingCompleted; bool get routeRecordingEnabled; bool get enableAlarmVibration; bool get enablePersistentNotification; bool get useOverlayAlarmFeature; double get notificationDistanceThresholdKm; bool get isNotificationThresholdEnabled; UnitSystem get preferredUnitSystem; int get alarmPlaybackDurationSeconds; AlarmSoundType get alarmSoundType; List<int> get alarmVibrationPattern; List<int> get alarmVibrationIntensities;
 /// Create a copy of SettingsState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $SettingsStateCopyWith<SettingsState> get copyWith => _$SettingsStateCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as SettingsState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SettingsState&&(identical(other.theme, _this.theme) || other.theme == _this.theme)&&(identical(other.enableAlarmVibration, _this.enableAlarmVibration) || other.enableAlarmVibration == _this.enableAlarmVibration)&&(identical(other.enablePersistentNotification, _this.enablePersistentNotification) || other.enablePersistentNotification == _this.enablePersistentNotification)&&(identical(other.useOverlayAlarmFeature, _this.useOverlayAlarmFeature) || other.useOverlayAlarmFeature == _this.useOverlayAlarmFeature)&&(identical(other.notificationDistanceThresholdKm, _this.notificationDistanceThresholdKm) || other.notificationDistanceThresholdKm == _this.notificationDistanceThresholdKm)&&(identical(other.isNotificationThresholdEnabled, _this.isNotificationThresholdEnabled) || other.isNotificationThresholdEnabled == _this.isNotificationThresholdEnabled)&&(identical(other.preferredUnitSystem, _this.preferredUnitSystem) || other.preferredUnitSystem == _this.preferredUnitSystem)&&(identical(other.alarmPlaybackDurationSeconds, _this.alarmPlaybackDurationSeconds) || other.alarmPlaybackDurationSeconds == _this.alarmPlaybackDurationSeconds)&&(identical(other.alarmSoundType, _this.alarmSoundType) || other.alarmSoundType == _this.alarmSoundType)&&const DeepCollectionEquality().equals(other.alarmVibrationPattern, _this.alarmVibrationPattern)&&const DeepCollectionEquality().equals(other.alarmVibrationIntensities, _this.alarmVibrationIntensities));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SettingsState&&(identical(other.theme, _this.theme) || other.theme == _this.theme)&&(identical(other.onboardingCompleted, _this.onboardingCompleted) || other.onboardingCompleted == _this.onboardingCompleted)&&(identical(other.routeRecordingEnabled, _this.routeRecordingEnabled) || other.routeRecordingEnabled == _this.routeRecordingEnabled)&&(identical(other.enableAlarmVibration, _this.enableAlarmVibration) || other.enableAlarmVibration == _this.enableAlarmVibration)&&(identical(other.enablePersistentNotification, _this.enablePersistentNotification) || other.enablePersistentNotification == _this.enablePersistentNotification)&&(identical(other.useOverlayAlarmFeature, _this.useOverlayAlarmFeature) || other.useOverlayAlarmFeature == _this.useOverlayAlarmFeature)&&(identical(other.notificationDistanceThresholdKm, _this.notificationDistanceThresholdKm) || other.notificationDistanceThresholdKm == _this.notificationDistanceThresholdKm)&&(identical(other.isNotificationThresholdEnabled, _this.isNotificationThresholdEnabled) || other.isNotificationThresholdEnabled == _this.isNotificationThresholdEnabled)&&(identical(other.preferredUnitSystem, _this.preferredUnitSystem) || other.preferredUnitSystem == _this.preferredUnitSystem)&&(identical(other.alarmPlaybackDurationSeconds, _this.alarmPlaybackDurationSeconds) || other.alarmPlaybackDurationSeconds == _this.alarmPlaybackDurationSeconds)&&(identical(other.alarmSoundType, _this.alarmSoundType) || other.alarmSoundType == _this.alarmSoundType)&&const DeepCollectionEquality().equals(other.alarmVibrationPattern, _this.alarmVibrationPattern)&&const DeepCollectionEquality().equals(other.alarmVibrationIntensities, _this.alarmVibrationIntensities));
 }
 
 
 @override
 int get hashCode {
   final _this = this as SettingsState;
-  return Object.hash(runtimeType,_this.theme,_this.enableAlarmVibration,_this.enablePersistentNotification,_this.useOverlayAlarmFeature,_this.notificationDistanceThresholdKm,_this.isNotificationThresholdEnabled,_this.preferredUnitSystem,_this.alarmPlaybackDurationSeconds,_this.alarmSoundType,const DeepCollectionEquality().hash(_this.alarmVibrationPattern),const DeepCollectionEquality().hash(_this.alarmVibrationIntensities));
+  return Object.hash(runtimeType,_this.theme,_this.onboardingCompleted,_this.routeRecordingEnabled,_this.enableAlarmVibration,_this.enablePersistentNotification,_this.useOverlayAlarmFeature,_this.notificationDistanceThresholdKm,_this.isNotificationThresholdEnabled,_this.preferredUnitSystem,_this.alarmPlaybackDurationSeconds,_this.alarmSoundType,const DeepCollectionEquality().hash(_this.alarmVibrationPattern),const DeepCollectionEquality().hash(_this.alarmVibrationIntensities));
 }
 
 @override
 String toString() {
   final _this = this as SettingsState;
-  return 'SettingsState(theme: ${_this.theme}, enableAlarmVibration: ${_this.enableAlarmVibration}, enablePersistentNotification: ${_this.enablePersistentNotification}, useOverlayAlarmFeature: ${_this.useOverlayAlarmFeature}, notificationDistanceThresholdKm: ${_this.notificationDistanceThresholdKm}, isNotificationThresholdEnabled: ${_this.isNotificationThresholdEnabled}, preferredUnitSystem: ${_this.preferredUnitSystem}, alarmPlaybackDurationSeconds: ${_this.alarmPlaybackDurationSeconds}, alarmSoundType: ${_this.alarmSoundType}, alarmVibrationPattern: ${_this.alarmVibrationPattern}, alarmVibrationIntensities: ${_this.alarmVibrationIntensities})';
+  return 'SettingsState(theme: ${_this.theme}, onboardingCompleted: ${_this.onboardingCompleted}, routeRecordingEnabled: ${_this.routeRecordingEnabled}, enableAlarmVibration: ${_this.enableAlarmVibration}, enablePersistentNotification: ${_this.enablePersistentNotification}, useOverlayAlarmFeature: ${_this.useOverlayAlarmFeature}, notificationDistanceThresholdKm: ${_this.notificationDistanceThresholdKm}, isNotificationThresholdEnabled: ${_this.isNotificationThresholdEnabled}, preferredUnitSystem: ${_this.preferredUnitSystem}, alarmPlaybackDurationSeconds: ${_this.alarmPlaybackDurationSeconds}, alarmSoundType: ${_this.alarmSoundType}, alarmVibrationPattern: ${_this.alarmVibrationPattern}, alarmVibrationIntensities: ${_this.alarmVibrationIntensities})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $SettingsStateCopyWith<$Res>  {
   factory $SettingsStateCopyWith(SettingsState value, $Res Function(SettingsState) _then) = _$SettingsStateCopyWithImpl;
 @useResult
 $Res call({
- AppTheme theme, bool enableAlarmVibration, bool enablePersistentNotification, bool useOverlayAlarmFeature, double notificationDistanceThresholdKm, bool isNotificationThresholdEnabled, UnitSystem preferredUnitSystem, int alarmPlaybackDurationSeconds, AlarmSoundType alarmSoundType, List<int> alarmVibrationPattern, List<int> alarmVibrationIntensities
+ AppTheme theme, bool onboardingCompleted, bool routeRecordingEnabled, bool enableAlarmVibration, bool enablePersistentNotification, bool useOverlayAlarmFeature, double notificationDistanceThresholdKm, bool isNotificationThresholdEnabled, UnitSystem preferredUnitSystem, int alarmPlaybackDurationSeconds, AlarmSoundType alarmSoundType, List<int> alarmVibrationPattern, List<int> alarmVibrationIntensities
 });
 
 
@@ -68,10 +68,12 @@ class _$SettingsStateCopyWithImpl<$Res>
 
 /// Create a copy of SettingsState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? theme = null,Object? enableAlarmVibration = null,Object? enablePersistentNotification = null,Object? useOverlayAlarmFeature = null,Object? notificationDistanceThresholdKm = null,Object? isNotificationThresholdEnabled = null,Object? preferredUnitSystem = null,Object? alarmPlaybackDurationSeconds = null,Object? alarmSoundType = null,Object? alarmVibrationPattern = null,Object? alarmVibrationIntensities = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? theme = null,Object? onboardingCompleted = null,Object? routeRecordingEnabled = null,Object? enableAlarmVibration = null,Object? enablePersistentNotification = null,Object? useOverlayAlarmFeature = null,Object? notificationDistanceThresholdKm = null,Object? isNotificationThresholdEnabled = null,Object? preferredUnitSystem = null,Object? alarmPlaybackDurationSeconds = null,Object? alarmSoundType = null,Object? alarmVibrationPattern = null,Object? alarmVibrationIntensities = null,}) {
   return _then(SettingsState(
 theme: null == theme ? _self.theme : theme // ignore: cast_nullable_to_non_nullable
-as AppTheme,enableAlarmVibration: null == enableAlarmVibration ? _self.enableAlarmVibration : enableAlarmVibration // ignore: cast_nullable_to_non_nullable
+as AppTheme,onboardingCompleted: null == onboardingCompleted ? _self.onboardingCompleted : onboardingCompleted // ignore: cast_nullable_to_non_nullable
+as bool,routeRecordingEnabled: null == routeRecordingEnabled ? _self.routeRecordingEnabled : routeRecordingEnabled // ignore: cast_nullable_to_non_nullable
+as bool,enableAlarmVibration: null == enableAlarmVibration ? _self.enableAlarmVibration : enableAlarmVibration // ignore: cast_nullable_to_non_nullable
 as bool,enablePersistentNotification: null == enablePersistentNotification ? _self.enablePersistentNotification : enablePersistentNotification // ignore: cast_nullable_to_non_nullable
 as bool,useOverlayAlarmFeature: null == useOverlayAlarmFeature ? _self.useOverlayAlarmFeature : useOverlayAlarmFeature // ignore: cast_nullable_to_non_nullable
 as bool,notificationDistanceThresholdKm: null == notificationDistanceThresholdKm ? _self.notificationDistanceThresholdKm : notificationDistanceThresholdKm // ignore: cast_nullable_to_non_nullable
@@ -166,10 +168,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AppTheme theme,  bool enableAlarmVibration,  bool enablePersistentNotification,  bool useOverlayAlarmFeature,  double notificationDistanceThresholdKm,  bool isNotificationThresholdEnabled,  UnitSystem preferredUnitSystem,  int alarmPlaybackDurationSeconds,  AlarmSoundType alarmSoundType,  List<int> alarmVibrationPattern,  List<int> alarmVibrationIntensities)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( AppTheme theme,  bool onboardingCompleted,  bool routeRecordingEnabled,  bool enableAlarmVibration,  bool enablePersistentNotification,  bool useOverlayAlarmFeature,  double notificationDistanceThresholdKm,  bool isNotificationThresholdEnabled,  UnitSystem preferredUnitSystem,  int alarmPlaybackDurationSeconds,  AlarmSoundType alarmSoundType,  List<int> alarmVibrationPattern,  List<int> alarmVibrationIntensities)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SettingsState() when $default != null:
-return $default(_that.theme,_that.enableAlarmVibration,_that.enablePersistentNotification,_that.useOverlayAlarmFeature,_that.notificationDistanceThresholdKm,_that.isNotificationThresholdEnabled,_that.preferredUnitSystem,_that.alarmPlaybackDurationSeconds,_that.alarmSoundType,_that.alarmVibrationPattern,_that.alarmVibrationIntensities);case _:
+return $default(_that.theme,_that.onboardingCompleted,_that.routeRecordingEnabled,_that.enableAlarmVibration,_that.enablePersistentNotification,_that.useOverlayAlarmFeature,_that.notificationDistanceThresholdKm,_that.isNotificationThresholdEnabled,_that.preferredUnitSystem,_that.alarmPlaybackDurationSeconds,_that.alarmSoundType,_that.alarmVibrationPattern,_that.alarmVibrationIntensities);case _:
   return orElse();
 
 }
@@ -187,10 +189,10 @@ return $default(_that.theme,_that.enableAlarmVibration,_that.enablePersistentNot
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AppTheme theme,  bool enableAlarmVibration,  bool enablePersistentNotification,  bool useOverlayAlarmFeature,  double notificationDistanceThresholdKm,  bool isNotificationThresholdEnabled,  UnitSystem preferredUnitSystem,  int alarmPlaybackDurationSeconds,  AlarmSoundType alarmSoundType,  List<int> alarmVibrationPattern,  List<int> alarmVibrationIntensities)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( AppTheme theme,  bool onboardingCompleted,  bool routeRecordingEnabled,  bool enableAlarmVibration,  bool enablePersistentNotification,  bool useOverlayAlarmFeature,  double notificationDistanceThresholdKm,  bool isNotificationThresholdEnabled,  UnitSystem preferredUnitSystem,  int alarmPlaybackDurationSeconds,  AlarmSoundType alarmSoundType,  List<int> alarmVibrationPattern,  List<int> alarmVibrationIntensities)  $default,) {final _that = this;
 switch (_that) {
 case _SettingsState():
-return $default(_that.theme,_that.enableAlarmVibration,_that.enablePersistentNotification,_that.useOverlayAlarmFeature,_that.notificationDistanceThresholdKm,_that.isNotificationThresholdEnabled,_that.preferredUnitSystem,_that.alarmPlaybackDurationSeconds,_that.alarmSoundType,_that.alarmVibrationPattern,_that.alarmVibrationIntensities);case _:
+return $default(_that.theme,_that.onboardingCompleted,_that.routeRecordingEnabled,_that.enableAlarmVibration,_that.enablePersistentNotification,_that.useOverlayAlarmFeature,_that.notificationDistanceThresholdKm,_that.isNotificationThresholdEnabled,_that.preferredUnitSystem,_that.alarmPlaybackDurationSeconds,_that.alarmSoundType,_that.alarmVibrationPattern,_that.alarmVibrationIntensities);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +209,10 @@ return $default(_that.theme,_that.enableAlarmVibration,_that.enablePersistentNot
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AppTheme theme,  bool enableAlarmVibration,  bool enablePersistentNotification,  bool useOverlayAlarmFeature,  double notificationDistanceThresholdKm,  bool isNotificationThresholdEnabled,  UnitSystem preferredUnitSystem,  int alarmPlaybackDurationSeconds,  AlarmSoundType alarmSoundType,  List<int> alarmVibrationPattern,  List<int> alarmVibrationIntensities)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( AppTheme theme,  bool onboardingCompleted,  bool routeRecordingEnabled,  bool enableAlarmVibration,  bool enablePersistentNotification,  bool useOverlayAlarmFeature,  double notificationDistanceThresholdKm,  bool isNotificationThresholdEnabled,  UnitSystem preferredUnitSystem,  int alarmPlaybackDurationSeconds,  AlarmSoundType alarmSoundType,  List<int> alarmVibrationPattern,  List<int> alarmVibrationIntensities)?  $default,) {final _that = this;
 switch (_that) {
 case _SettingsState() when $default != null:
-return $default(_that.theme,_that.enableAlarmVibration,_that.enablePersistentNotification,_that.useOverlayAlarmFeature,_that.notificationDistanceThresholdKm,_that.isNotificationThresholdEnabled,_that.preferredUnitSystem,_that.alarmPlaybackDurationSeconds,_that.alarmSoundType,_that.alarmVibrationPattern,_that.alarmVibrationIntensities);case _:
+return $default(_that.theme,_that.onboardingCompleted,_that.routeRecordingEnabled,_that.enableAlarmVibration,_that.enablePersistentNotification,_that.useOverlayAlarmFeature,_that.notificationDistanceThresholdKm,_that.isNotificationThresholdEnabled,_that.preferredUnitSystem,_that.alarmPlaybackDurationSeconds,_that.alarmSoundType,_that.alarmVibrationPattern,_that.alarmVibrationIntensities);case _:
   return null;
 
 }
@@ -222,10 +224,12 @@ return $default(_that.theme,_that.enableAlarmVibration,_that.enablePersistentNot
 
 
 class _SettingsState extends SettingsState {
-  const _SettingsState({this.theme = AppTheme.system, this.enableAlarmVibration = true, this.enablePersistentNotification = true, this.useOverlayAlarmFeature = false, this.notificationDistanceThresholdKm = 5.0, this.isNotificationThresholdEnabled = false, this.preferredUnitSystem = UnitSystem.metric, this.alarmPlaybackDurationSeconds = 30, this.alarmSoundType = AlarmSoundType.ringtone,  List<int> alarmVibrationPattern = const <int>[0, 2000, 1000, 2000, 1000, 2000],  List<int> alarmVibrationIntensities = const <int>[255, 255, 0, 255, 0, 255]}): _alarmVibrationPattern = alarmVibrationPattern,_alarmVibrationIntensities = alarmVibrationIntensities,super._();
+  const _SettingsState({this.theme = AppTheme.system, this.onboardingCompleted = false, this.routeRecordingEnabled = false, this.enableAlarmVibration = true, this.enablePersistentNotification = true, this.useOverlayAlarmFeature = false, this.notificationDistanceThresholdKm = 5.0, this.isNotificationThresholdEnabled = false, this.preferredUnitSystem = UnitSystem.metric, this.alarmPlaybackDurationSeconds = 30, this.alarmSoundType = AlarmSoundType.ringtone,  List<int> alarmVibrationPattern = const <int>[0, 2000, 1000, 2000, 1000, 2000],  List<int> alarmVibrationIntensities = const <int>[255, 255, 0, 255, 0, 255]}): _alarmVibrationPattern = alarmVibrationPattern,_alarmVibrationIntensities = alarmVibrationIntensities,super._();
   
 
 @override@JsonKey() final  AppTheme theme;
+@override@JsonKey() final  bool onboardingCompleted;
+@override@JsonKey() final  bool routeRecordingEnabled;
 @override@JsonKey() final  bool enableAlarmVibration;
 @override@JsonKey() final  bool enablePersistentNotification;
 @override@JsonKey() final  bool useOverlayAlarmFeature;
@@ -259,18 +263,18 @@ _$SettingsStateCopyWith<_SettingsState> get copyWith => __$SettingsStateCopyWith
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SettingsState&&(identical(other.theme, theme) || other.theme == theme)&&(identical(other.enableAlarmVibration, enableAlarmVibration) || other.enableAlarmVibration == enableAlarmVibration)&&(identical(other.enablePersistentNotification, enablePersistentNotification) || other.enablePersistentNotification == enablePersistentNotification)&&(identical(other.useOverlayAlarmFeature, useOverlayAlarmFeature) || other.useOverlayAlarmFeature == useOverlayAlarmFeature)&&(identical(other.notificationDistanceThresholdKm, notificationDistanceThresholdKm) || other.notificationDistanceThresholdKm == notificationDistanceThresholdKm)&&(identical(other.isNotificationThresholdEnabled, isNotificationThresholdEnabled) || other.isNotificationThresholdEnabled == isNotificationThresholdEnabled)&&(identical(other.preferredUnitSystem, preferredUnitSystem) || other.preferredUnitSystem == preferredUnitSystem)&&(identical(other.alarmPlaybackDurationSeconds, alarmPlaybackDurationSeconds) || other.alarmPlaybackDurationSeconds == alarmPlaybackDurationSeconds)&&(identical(other.alarmSoundType, alarmSoundType) || other.alarmSoundType == alarmSoundType)&&const DeepCollectionEquality().equals(other.alarmVibrationPattern, _alarmVibrationPattern)&&const DeepCollectionEquality().equals(other.alarmVibrationIntensities, _alarmVibrationIntensities));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SettingsState&&(identical(other.theme, theme) || other.theme == theme)&&(identical(other.onboardingCompleted, onboardingCompleted) || other.onboardingCompleted == onboardingCompleted)&&(identical(other.routeRecordingEnabled, routeRecordingEnabled) || other.routeRecordingEnabled == routeRecordingEnabled)&&(identical(other.enableAlarmVibration, enableAlarmVibration) || other.enableAlarmVibration == enableAlarmVibration)&&(identical(other.enablePersistentNotification, enablePersistentNotification) || other.enablePersistentNotification == enablePersistentNotification)&&(identical(other.useOverlayAlarmFeature, useOverlayAlarmFeature) || other.useOverlayAlarmFeature == useOverlayAlarmFeature)&&(identical(other.notificationDistanceThresholdKm, notificationDistanceThresholdKm) || other.notificationDistanceThresholdKm == notificationDistanceThresholdKm)&&(identical(other.isNotificationThresholdEnabled, isNotificationThresholdEnabled) || other.isNotificationThresholdEnabled == isNotificationThresholdEnabled)&&(identical(other.preferredUnitSystem, preferredUnitSystem) || other.preferredUnitSystem == preferredUnitSystem)&&(identical(other.alarmPlaybackDurationSeconds, alarmPlaybackDurationSeconds) || other.alarmPlaybackDurationSeconds == alarmPlaybackDurationSeconds)&&(identical(other.alarmSoundType, alarmSoundType) || other.alarmSoundType == alarmSoundType)&&const DeepCollectionEquality().equals(other.alarmVibrationPattern, _alarmVibrationPattern)&&const DeepCollectionEquality().equals(other.alarmVibrationIntensities, _alarmVibrationIntensities));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,theme,enableAlarmVibration,enablePersistentNotification,useOverlayAlarmFeature,notificationDistanceThresholdKm,isNotificationThresholdEnabled,preferredUnitSystem,alarmPlaybackDurationSeconds,alarmSoundType,const DeepCollectionEquality().hash(_alarmVibrationPattern),const DeepCollectionEquality().hash(_alarmVibrationIntensities));
+    return Object.hash(runtimeType,theme,onboardingCompleted,routeRecordingEnabled,enableAlarmVibration,enablePersistentNotification,useOverlayAlarmFeature,notificationDistanceThresholdKm,isNotificationThresholdEnabled,preferredUnitSystem,alarmPlaybackDurationSeconds,alarmSoundType,const DeepCollectionEquality().hash(_alarmVibrationPattern),const DeepCollectionEquality().hash(_alarmVibrationIntensities));
 }
 
 @override
 String toString() {
-    return 'SettingsState(theme: $theme, enableAlarmVibration: $enableAlarmVibration, enablePersistentNotification: $enablePersistentNotification, useOverlayAlarmFeature: $useOverlayAlarmFeature, notificationDistanceThresholdKm: $notificationDistanceThresholdKm, isNotificationThresholdEnabled: $isNotificationThresholdEnabled, preferredUnitSystem: $preferredUnitSystem, alarmPlaybackDurationSeconds: $alarmPlaybackDurationSeconds, alarmSoundType: $alarmSoundType, alarmVibrationPattern: $alarmVibrationPattern, alarmVibrationIntensities: $alarmVibrationIntensities)';
+    return 'SettingsState(theme: $theme, onboardingCompleted: $onboardingCompleted, routeRecordingEnabled: $routeRecordingEnabled, enableAlarmVibration: $enableAlarmVibration, enablePersistentNotification: $enablePersistentNotification, useOverlayAlarmFeature: $useOverlayAlarmFeature, notificationDistanceThresholdKm: $notificationDistanceThresholdKm, isNotificationThresholdEnabled: $isNotificationThresholdEnabled, preferredUnitSystem: $preferredUnitSystem, alarmPlaybackDurationSeconds: $alarmPlaybackDurationSeconds, alarmSoundType: $alarmSoundType, alarmVibrationPattern: $alarmVibrationPattern, alarmVibrationIntensities: $alarmVibrationIntensities)';
 }
 
 
@@ -281,7 +285,7 @@ abstract mixin class _$SettingsStateCopyWith<$Res> implements $SettingsStateCopy
   factory _$SettingsStateCopyWith(_SettingsState value, $Res Function(_SettingsState) _then) = __$SettingsStateCopyWithImpl;
 @override @useResult
 $Res call({
- AppTheme theme, bool enableAlarmVibration, bool enablePersistentNotification, bool useOverlayAlarmFeature, double notificationDistanceThresholdKm, bool isNotificationThresholdEnabled, UnitSystem preferredUnitSystem, int alarmPlaybackDurationSeconds, AlarmSoundType alarmSoundType, List<int> alarmVibrationPattern, List<int> alarmVibrationIntensities
+ AppTheme theme, bool onboardingCompleted, bool routeRecordingEnabled, bool enableAlarmVibration, bool enablePersistentNotification, bool useOverlayAlarmFeature, double notificationDistanceThresholdKm, bool isNotificationThresholdEnabled, UnitSystem preferredUnitSystem, int alarmPlaybackDurationSeconds, AlarmSoundType alarmSoundType, List<int> alarmVibrationPattern, List<int> alarmVibrationIntensities
 });
 
 
@@ -298,10 +302,12 @@ class __$SettingsStateCopyWithImpl<$Res>
 
 /// Create a copy of SettingsState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? theme = null,Object? enableAlarmVibration = null,Object? enablePersistentNotification = null,Object? useOverlayAlarmFeature = null,Object? notificationDistanceThresholdKm = null,Object? isNotificationThresholdEnabled = null,Object? preferredUnitSystem = null,Object? alarmPlaybackDurationSeconds = null,Object? alarmSoundType = null,Object? alarmVibrationPattern = null,Object? alarmVibrationIntensities = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? theme = null,Object? onboardingCompleted = null,Object? routeRecordingEnabled = null,Object? enableAlarmVibration = null,Object? enablePersistentNotification = null,Object? useOverlayAlarmFeature = null,Object? notificationDistanceThresholdKm = null,Object? isNotificationThresholdEnabled = null,Object? preferredUnitSystem = null,Object? alarmPlaybackDurationSeconds = null,Object? alarmSoundType = null,Object? alarmVibrationPattern = null,Object? alarmVibrationIntensities = null,}) {
   return _then(_SettingsState(
 theme: null == theme ? _self.theme : theme // ignore: cast_nullable_to_non_nullable
-as AppTheme,enableAlarmVibration: null == enableAlarmVibration ? _self.enableAlarmVibration : enableAlarmVibration // ignore: cast_nullable_to_non_nullable
+as AppTheme,onboardingCompleted: null == onboardingCompleted ? _self.onboardingCompleted : onboardingCompleted // ignore: cast_nullable_to_non_nullable
+as bool,routeRecordingEnabled: null == routeRecordingEnabled ? _self.routeRecordingEnabled : routeRecordingEnabled // ignore: cast_nullable_to_non_nullable
+as bool,enableAlarmVibration: null == enableAlarmVibration ? _self.enableAlarmVibration : enableAlarmVibration // ignore: cast_nullable_to_non_nullable
 as bool,enablePersistentNotification: null == enablePersistentNotification ? _self.enablePersistentNotification : enablePersistentNotification // ignore: cast_nullable_to_non_nullable
 as bool,useOverlayAlarmFeature: null == useOverlayAlarmFeature ? _self.useOverlayAlarmFeature : useOverlayAlarmFeature // ignore: cast_nullable_to_non_nullable
 as bool,notificationDistanceThresholdKm: null == notificationDistanceThresholdKm ? _self.notificationDistanceThresholdKm : notificationDistanceThresholdKm // ignore: cast_nullable_to_non_nullable

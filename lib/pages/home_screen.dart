@@ -4,9 +4,11 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/models/location_model.dart';
+import 'package:wakepoint/models/transport_mode.dart';
 import 'package:wakepoint/pages/add_location_screen.dart';
 import 'package:wakepoint/pages/alarm_screen.dart';
 import 'package:wakepoint/pages/settings_screen.dart';
+import 'package:wakepoint/pages/trip_history_screen.dart';
 import 'package:wakepoint/providers/alarm/alarm_notifier.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/location/location_notifier.dart';
@@ -15,6 +17,7 @@ import 'package:wakepoint/providers/location/tracking_notifier.dart';
 import 'package:wakepoint/providers/location/tracking_state.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
+import 'package:wakepoint/services/deep_link_service.dart';
 import 'package:wakepoint/utils/error_handler.dart';
 import 'package:wakepoint/utils/unit_converter.dart';
 
@@ -25,19 +28,91 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   bool _isSelectionMode = false;
   bool _alarmRouteOpen = false;
   final Set<int> _selectedItems = {};
   Position? _initialPosition;
+  DeepLinkService? _deepLinks;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowAlarm();
       _fetchInitialPosition();
+      _initializeDeepLinks();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _deepLinks?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // A snoozed alert may have come due while the app was in the background.
+    ref.read(trackingNotifierProvider.notifier).checkSnoozeExpired();
+    _maybeShowAlarm();
+  }
+
+  Future<void> _initializeDeepLinks() async {
+    final service = ref.read(deepLinkServiceProvider);
+    _deepLinks = service;
+    await service.initialize(_handleDeepLink);
+  }
+
+  Future<void> _handleDeepLink(DeepLinkAction action) async {
+    if (!mounted) return;
+    // A cold start can deliver the link before persisted tracking has been
+    // restored. Wait so `stop` is not silently ignored.
+    await ref.read(trackingNotifierProvider.notifier).waitUntilReady();
+    if (!mounted) return;
+    switch (action.type) {
+      case DeepLinkType.stop:
+        if (ref.read(trackingNotifierProvider).isTracking) {
+          await ref.read(trackingNotifierProvider.notifier).stopTracking();
+          if (!mounted) return;
+          Fluttertoast.showToast(msg: 'Trip stopped');
+        }
+        return;
+      case DeepLinkType.start:
+        final id = action.locationId;
+        if (id == null) return;
+        final locations = ref.read(locationNotifierProvider).locations;
+        final index = locations.indexWhere(
+          (location) => location.stableId == id || location.id == id,
+        );
+        if (index < 0) {
+          if (!mounted) return;
+          Fluttertoast.showToast(msg: 'That destination is no longer saved.');
+          return;
+        }
+        final target = locations[index];
+        if (!target.isEnabled) {
+          Fluttertoast.showToast(
+            msg: 'That destination is disabled. Enable it first.',
+          );
+          return;
+        }
+        final tracking = ref.read(trackingNotifierProvider);
+        if (tracking.isTracking) {
+          if (tracking.activeTripId == target.stableId) return;
+          Fluttertoast.showToast(
+            msg: 'A trip is already active. Stop it before starting another.',
+          );
+          return;
+        }
+        ref.read(locationNotifierProvider.notifier).setSelectedLocation(index);
+        await ref.read(trackingNotifierProvider.notifier).toggleTracking();
+        return;
+    }
   }
 
   void _maybeShowAlarm() {
@@ -283,7 +358,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           fontWeight: FontWeight.w600,
         ),
       ),
-      actions: _isSelectionMode ? null : [_buildTrackingAndSettingsButtons()],
+      actions: _isSelectionMode
+          ? null
+          : [
+              IconButton(
+                tooltip: 'Trip history',
+                icon: const Icon(Icons.history),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const TripHistoryScreen(),
+                  ),
+                ),
+              ),
+              _buildTrackingAndSettingsButtons(),
+            ],
     );
   }
 
@@ -688,7 +777,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       leading: CircleAvatar(
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
         foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
-        child: Icon(isActive ? Icons.flag_rounded : Icons.place_outlined),
+        child: Icon(
+          isActive
+              ? Icons.flag_rounded
+              : _transportIcon(location.transportMode),
+        ),
       ),
       trailing: _isSelectionMode
           ? Checkbox(
@@ -716,6 +809,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   int? get locationStateIndex =>
       ref.read(locationNotifierProvider).selectedIndex;
+
+  IconData _transportIcon(TransportMode mode) {
+    switch (mode) {
+      case TransportMode.walking:
+        return Icons.directions_walk;
+      case TransportMode.bus:
+        return Icons.directions_bus;
+      case TransportMode.train:
+        return Icons.train;
+      case TransportMode.car:
+        return Icons.directions_car;
+      case TransportMode.bicycle:
+        return Icons.directions_bike;
+    }
+  }
 
   FloatingActionButton _buildFloatingActionButton() {
     return FloatingActionButton(

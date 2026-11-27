@@ -1,6 +1,12 @@
 import 'package:flutter/services.dart';
+import 'package:wakepoint/models/geofence.dart';
+import 'package:wakepoint/utils/logger.dart';
 
-/// Bridges the Flutter trip controls to Android's Play Services geofencing API.
+/// Bridges Flutter to the platform geofencing implementation.
+///
+/// Android uses Play Services geofencing; iOS uses Core Location region
+/// monitoring. Both expose the same method-channel contract so the rest of the
+/// app does not branch on the platform.
 class GeofenceService {
   static const MethodChannel _channel = MethodChannel(
     'com.leywin.wakepoint/geofencing',
@@ -16,6 +22,21 @@ class GeofenceService {
         await handler(Map<String, dynamic>.from(call.arguments as Map));
       }
     });
+  }
+
+  Future<void> registerRegion(GeofenceRegion region) {
+    final validationError = region.validate();
+    if (validationError != null) {
+      throw ArgumentError.value(region, 'region', validationError);
+    }
+    return register(
+      tripId: region.tripId,
+      name: region.name,
+      latitude: region.latitude,
+      longitude: region.longitude,
+      arrivalRadiusMeters: region.arrivalRadiusMeters,
+      approachRadiusMeters: region.approachRadiusMeters,
+    );
   }
 
   Future<void> register({
@@ -52,5 +73,37 @@ class GeofenceService {
       'consumePendingEvent',
     );
     return event;
+  }
+
+  /// Capability information used by the UI. Platforms that do not implement
+  /// the channel are reported as unsupported rather than pretending success.
+  Future<GeofenceCapability> capability() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'capability',
+      );
+      if (result == null) {
+        return const GeofenceCapability(
+          supported: true,
+          fullScreenIntentSupported: false,
+        );
+      }
+      return GeofenceCapability(
+        supported: result['supported'] as bool? ?? true,
+        fullScreenIntentSupported:
+            result['fullScreenIntentSupported'] as bool? ?? false,
+        maxMonitoredRegions: (result['maxMonitoredRegions'] as num?)?.toInt(),
+        minimumRadiusMeters: (result['minimumRadiusMeters'] as num?)
+            ?.toDouble(),
+      );
+    } on MissingPluginException {
+      return const GeofenceCapability.unsupported();
+    } on PlatformException catch (error) {
+      log('Unable to read geofence capability: $error', tag: 'GeofenceService');
+      return const GeofenceCapability(
+        supported: true,
+        fullScreenIntentSupported: false,
+      );
+    }
   }
 }

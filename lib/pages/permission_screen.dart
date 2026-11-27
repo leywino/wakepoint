@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -63,15 +64,6 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
     }
   }
 
-  Future<void> _requestOverlayPermission() async {
-    final result = await ref
-        .read(permissionNotifierProvider.notifier)
-        .requestOverlay();
-    if (result == PermissionRequestResult.permanentlyDenied && mounted) {
-      _openAppSettingsDialog(permOverlay);
-    }
-  }
-
   // Dialog for opening App Settings when permission is permanently denied
   void _openAppSettingsDialog(String permissionName) {
     showDialog(
@@ -101,6 +93,10 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
       ),
     );
   }
+
+  bool get _isApple =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   // Save first launch & navigate to home screen
   Future<void> _completeSetup() async {
@@ -145,7 +141,9 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
                       permissions: [
                         _buildFlatPermissionTile(
                           permLocation,
-                          msgLocationRequired,
+                          _isApple
+                              ? msgLocationRequiredIos
+                              : msgLocationRequired,
                           permissions.locationGranted,
                           _requestLocationPermission,
                         ),
@@ -158,24 +156,21 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _buildPermissionSection(
-                      context,
-                      title: labelOptional,
-                      permissions: [
-                        _buildFlatPermissionTile(
-                          permBattery,
-                          msgBatteryRecommended,
-                          permissions.batteryOptimizationIgnored,
-                          _requestBatteryPermission,
-                        ),
-                        _buildFlatPermissionTile(
-                          permOverlay,
-                          msgOverlayRecommended,
-                          permissions.overlayGranted,
-                          _requestOverlayPermission,
-                        ),
-                      ],
-                    ),
+                    if (_isApple)
+                      _buildPlatformGuidance(context)
+                    else
+                      _buildPermissionSection(
+                        context,
+                        title: labelOptional,
+                        permissions: [
+                          _buildFlatPermissionTile(
+                            permBattery,
+                            msgBatteryRecommended,
+                            permissions.batteryOptimizationIgnored,
+                            _requestBatteryPermission,
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -282,6 +277,39 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
       msgGrantPermissions,
       style: Theme.of(context).textTheme.bodyMedium
           ?.copyWith(fontFamily: kDefaultFont),
+    );
+  }
+
+  Widget _buildPlatformGuidance(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Background tips for iPhone',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: s8),
+            const Text(
+              '• Set Location to Always and keep Precise Location on.\n'
+              '• Keep WakePoint allowed in Background App Refresh.\n'
+              '• Low Power Mode can delay background delivery.\n'
+              '• If you force-quit WakePoint, iOS may not relaunch it for '
+              'location events until you open it again.',
+            ),
+            const SizedBox(height: s8),
+            TextButton(
+              onPressed: openAppSettings,
+              child: const Text(btnOpenSettings),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

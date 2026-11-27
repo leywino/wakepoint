@@ -1,11 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:wakepoint/models/geofence.dart';
 import 'package:wakepoint/services/geofence_service.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 
 part 'geofence_repository.g.dart';
 
-/// Testable boundary around the Android geofencing channel.
+/// Testable boundary around the platform geofencing channel.
 abstract class GeofenceRepository {
   void setEventHandler(Future<void> Function(Map<String, dynamic>)? handler);
 
@@ -25,6 +26,25 @@ abstract class GeofenceRepository {
   Future<void> openAlarmPresentationSettings();
 
   Future<Map<String, dynamic>?> consumePendingEvent();
+
+  Future<GeofenceCapability> capability();
+}
+
+extension GeofenceRepositoryTyped on GeofenceRepository {
+  Future<void> registerRegion(GeofenceRegion region) {
+    final validationError = region.validate();
+    if (validationError != null) {
+      throw GeofenceRegistrationException(validationError);
+    }
+    return register(
+      tripId: region.tripId,
+      name: region.name,
+      latitude: region.latitude,
+      longitude: region.longitude,
+      arrivalRadiusMeters: region.arrivalRadiusMeters,
+      approachRadiusMeters: region.approachRadiusMeters,
+    );
+  }
 }
 
 class MethodChannelGeofenceRepository implements GeofenceRepository {
@@ -58,7 +78,7 @@ class MethodChannelGeofenceRepository implements GeofenceRepository {
       );
     } on PlatformException catch (error, stackTrace) {
       throw GeofenceRegistrationException(
-        'Unable to register the destination geofence',
+        _registrationMessage(error),
         cause: error,
         stackTrace: stackTrace,
       );
@@ -69,6 +89,20 @@ class MethodChannelGeofenceRepository implements GeofenceRepository {
         stackTrace: stackTrace,
       );
     }
+  }
+
+  String _registrationMessage(PlatformException error) {
+    return switch (error.code) {
+      'BACKGROUND_LOCATION_REQUIRED' =>
+        'Allow background location to monitor your destination.',
+      'LOCATION_REQUIRED' =>
+        'Allow precise location to monitor your destination.',
+      'REGION_LIMIT_REACHED' =>
+        'iOS cannot monitor more destinations right now.',
+      'MONITORING_UNAVAILABLE' =>
+        'Destination monitoring is unavailable on this device.',
+      _ => 'Unable to register the destination geofence',
+    };
   }
 
   @override
@@ -123,8 +157,13 @@ class MethodChannelGeofenceRepository implements GeofenceRepository {
       return await _service.consumePendingEvent();
     } on MissingPluginException {
       return null;
+    } on PlatformException {
+      return null;
     }
   }
+
+  @override
+  Future<GeofenceCapability> capability() => _service.capability();
 }
 
 @Riverpod(keepAlive: true)

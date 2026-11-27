@@ -29,6 +29,15 @@ class SharedPreferencesSettingsRepository implements SettingsRepository {
           _prefs.getInt('app_theme'),
           AppTheme.system,
         ),
+        // Users upgrading from versions that predate onboarding already
+        // completed the old first-launch permission screen, so do not show
+        // onboarding to them again.
+        onboardingCompleted:
+            _prefs.getBool('onboarding_completed') ??
+            _prefs.getBool('first_launch_completed') ??
+            false,
+        routeRecordingEnabled:
+            _prefs.getBool('route_recording_enabled') ?? false,
         enableAlarmVibration: _prefs.getBool('enable_alarm_vibration') ?? true,
         enablePersistentNotification:
             _prefs.getBool('enable_persistent_notification') ?? true,
@@ -73,6 +82,8 @@ class SharedPreferencesSettingsRepository implements SettingsRepository {
     try {
       await Future.wait([
         _prefs.setInt('app_theme', state.theme.index),
+        _prefs.setBool('onboarding_completed', state.onboardingCompleted),
+        _prefs.setBool('route_recording_enabled', state.routeRecordingEnabled),
         _prefs.setBool('enable_alarm_vibration', state.enableAlarmVibration),
         _prefs.setBool(
           'enable_persistent_notification',

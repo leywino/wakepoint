@@ -83,6 +83,19 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    val stopIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        data = android.net.Uri.parse("wakepoint://stop")
+    }
+    val stopPendingIntent = PendingIntent.getActivity(
+        context,
+        STOP_ACTION_REQUEST_CODE,
+        stopIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     val notification = NotificationCompat.Builder(context, ALARM_CHANNEL)
         .setSmallIcon(R.drawable.ic_stat_notification)
         .setContentTitle("Arrived at $name")
@@ -94,6 +107,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setAutoCancel(false)
         .setOngoing(true)
+        .addAction(0, "Stop trip", stopPendingIntent)
         .build()
 
     manager.notify(ALARM_NOTIFICATION_ID, notification)
@@ -136,5 +150,6 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ALARM_CHANNEL = "wakepoint_geofence_alarm"
         const val APPROACH_NOTIFICATION_ID = 1002
         const val ALARM_NOTIFICATION_ID = 1000
+        const val STOP_ACTION_REQUEST_CODE = 7002
     }
 }

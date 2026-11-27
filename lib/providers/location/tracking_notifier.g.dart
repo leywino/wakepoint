@@ -10,16 +10,28 @@ part of 'tracking_notifier.dart';
 // ignore_for_file: type=lint, type=warning
 /// Owns the active trip lifecycle: starting/stopping monitoring, restoring a
 /// trip after a cold start, and translating geofence events into alarms.
+///
+/// This is the single authoritative arrival path. Geofence events and any
+/// future location-update path must call [_handleGeofenceEvent] rather than
+/// triggering the alarm directly.
 
 @ProviderFor(TrackingNotifier)
 final trackingNotifierProvider = TrackingNotifierProvider._();
 
 /// Owns the active trip lifecycle: starting/stopping monitoring, restoring a
 /// trip after a cold start, and translating geofence events into alarms.
+///
+/// This is the single authoritative arrival path. Geofence events and any
+/// future location-update path must call [_handleGeofenceEvent] rather than
+/// triggering the alarm directly.
 final class TrackingNotifierProvider
     extends $NotifierProvider<TrackingNotifier, TrackingState> {
   /// Owns the active trip lifecycle: starting/stopping monitoring, restoring a
   /// trip after a cold start, and translating geofence events into alarms.
+  ///
+  /// This is the single authoritative arrival path. Geofence events and any
+  /// future location-update path must call [_handleGeofenceEvent] rather than
+  /// triggering the alarm directly.
   TrackingNotifierProvider._()
     : super(
         from: null,
@@ -47,10 +59,14 @@ final class TrackingNotifierProvider
   }
 }
 
-String _$trackingNotifierHash() => r'6918e3f881587cf16c2e042bf6892c1b0522de7a';
+String _$trackingNotifierHash() => r'8908a58f93f4bbd102daad25dbd296264269271a';
 
 /// Owns the active trip lifecycle: starting/stopping monitoring, restoring a
 /// trip after a cold start, and translating geofence events into alarms.
+///
+/// This is the single authoritative arrival path. Geofence events and any
+/// future location-update path must call [_handleGeofenceEvent] rather than
+/// triggering the alarm directly.
 
 abstract class _$TrackingNotifier extends $Notifier<TrackingState> {
   TrackingState build();

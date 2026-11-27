@@ -12,14 +12,15 @@ class Prediction extends Equatable {
 
   const Prediction({this.description, this.geometry});
 
-  factory Prediction.fromJson(Map<String, dynamic> json) => _$PredictionFromJson(json);
+  factory Prediction.fromJson(Map<String, dynamic> json) =>
+      _$PredictionFromJson(json);
 
   Map<String, dynamic> toJson() => _$PredictionToJson(this);
 
   Prediction copyWith({String? description, Geometry? geometry}) => Prediction(
-        description: description ?? this.description,
-        geometry: geometry ?? this.geometry,
-      );
+    description: description ?? this.description,
+    geometry: geometry ?? this.geometry,
+  );
 
   @override
   List<Object?> get props => [description, geometry];

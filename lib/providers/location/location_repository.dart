@@ -5,12 +5,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/models/location_model.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/utils/exceptions.dart';
+import 'package:wakepoint/utils/id_generator.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 part 'location_repository.g.dart';
 
 const String _savedLocationsKey = 'saved_locations';
 const String _activeTripKey = 'active_trip_created_at';
+
+/// Bump when the shape of the stored locations document changes. The reader
+/// keeps accepting the legacy bare-list format indefinitely.
+const int kLocationsSchemaVersion = 2;
 
 /// Persistence boundary for saved destinations and the currently active trip.
 abstract class LocationRepository {
@@ -21,6 +26,8 @@ abstract class LocationRepository {
   String? loadActiveTripId();
 
   Future<void> saveActiveTripId(String? tripId);
+
+  Future<void> clear();
 }
 
 class SharedPreferencesLocationRepository implements LocationRepository {
@@ -33,9 +40,26 @@ class SharedPreferencesLocationRepository implements LocationRepository {
     try {
       final saved = _prefs.getString(_savedLocationsKey);
       if (saved == null) return [];
-      return (jsonDecode(saved) as List)
-          .map((e) => LocationModel.fromJson(e as Map<String, dynamic>))
-          .toList();
+      final decoded = jsonDecode(saved);
+      final rawLocations = _extractLocations(decoded);
+      final locations = <LocationModel>[];
+      for (final raw in rawLocations) {
+        if (raw is! Map) continue;
+        try {
+          locations.add(
+            _withStableId(
+              LocationModel.fromJson(Map<String, dynamic>.from(raw)),
+            ),
+          );
+        } catch (error) {
+          // Skip only the broken record; keep every other destination.
+          log(
+            'Skipping an unreadable saved destination: $error',
+            tag: 'LocationRepository',
+          );
+        }
+      }
+      return locations;
     } catch (error, stackTrace) {
       // Keep the app usable if stored JSON is corrupt.
       log('Unable to read saved locations: $error', tag: 'LocationRepository');
@@ -44,10 +68,38 @@ class SharedPreferencesLocationRepository implements LocationRepository {
     }
   }
 
+  List<Object?> _extractLocations(Object? decoded) {
+    if (decoded is List) return decoded; // schema v1 (legacy)
+    if (decoded is Map) {
+      final version = decoded['schemaVersion'];
+      if (version is int && version > kLocationsSchemaVersion) {
+        log(
+          'Saved locations use a newer schema ($version); reading what we can.',
+          tag: 'LocationRepository',
+        );
+      }
+      final locations = decoded['locations'];
+      if (locations is List) return locations;
+    }
+    return const [];
+  }
+
+  LocationModel _withStableId(LocationModel location) {
+    if (location.id != null && location.id!.isNotEmpty) return location;
+    return location.copyWith(id: generateId());
+  }
+
   @override
   Future<void> saveLocations(List<LocationModel> locations) async {
     try {
-      final encoded = jsonEncode(locations.map((e) => e.toJson()).toList());
+      final normalized = locations
+          .map(_withStableId)
+          .map((location) => location.toJson())
+          .toList();
+      final encoded = jsonEncode({
+        'schemaVersion': kLocationsSchemaVersion,
+        'locations': normalized,
+      });
       await _prefs.setString(_savedLocationsKey, encoded);
     } catch (error, stackTrace) {
       throw StorageException(
@@ -82,6 +134,20 @@ class SharedPreferencesLocationRepository implements LocationRepository {
     } catch (error, stackTrace) {
       throw StorageException(
         'Unable to update the active trip',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  @override
+  Future<void> clear() async {
+    try {
+      await _prefs.remove(_savedLocationsKey);
+      await _prefs.remove(_activeTripKey);
+    } catch (error, stackTrace) {
+      throw StorageException(
+        'Unable to clear saved destinations',
         cause: error,
         stackTrace: stackTrace,
       );

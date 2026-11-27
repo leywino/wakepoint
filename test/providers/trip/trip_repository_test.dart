@@ -70,4 +70,55 @@ void main() {
     expect(restored.id, 'x');
     expect(restored.endedAt, isNull);
   });
+
+  test('writes a versioned envelope', () async {
+    final prefs = await prefsWith({});
+    final repository = SharedPreferencesTripRepository(prefs);
+
+    await repository.saveHistory([trip('a')]);
+    final document =
+        jsonDecode(prefs.getString('trip_history')!) as Map<String, dynamic>;
+
+    expect(document['schemaVersion'], kTripsSchemaVersion);
+    expect(document['trips'], hasLength(1));
+  });
+
+  test('stores, loads and clears the active trip', () async {
+    final prefs = await prefsWith({});
+    final repository = SharedPreferencesTripRepository(prefs);
+
+    expect(repository.loadActiveTrip(), isNull);
+
+    final active = TripModel(
+      id: 'active',
+      destinationId: 'dest',
+      destinationName: 'Active stop',
+      latitude: 1,
+      longitude: 2,
+      startedAt: DateTime.parse('2026-01-02T03:04:05.000Z'),
+    );
+    await repository.saveActiveTrip(active);
+    expect(repository.loadActiveTrip(), active);
+
+    await repository.clear();
+    expect(repository.loadActiveTrip(), isNull);
+    expect(repository.loadHistory(), isEmpty);
+  });
+
+  test('accepts the legacy bare-list format', () async {
+    final prefs = await prefsWith({
+      'trip_history': jsonEncode([
+        {
+          'id': 'legacy',
+          'destinationName': 'Old',
+          'latitude': 1,
+          'longitude': 2,
+          'startedAt': '2026-01-02T03:04:05.000Z',
+        },
+      ]),
+    });
+
+    final restored = SharedPreferencesTripRepository(prefs).loadHistory();
+    expect(restored.single.id, 'legacy');
+  });
 }

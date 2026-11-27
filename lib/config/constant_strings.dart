@@ -75,6 +75,8 @@ const String msgGrantPermissions =
 const String labelRequired = 'Required';
 const String msgLocationRequired =
     'Allow precise location and “all the time” access so WakePoint can detect your destination while the app is asleep.';
+const String msgLocationRequiredIos =
+    'Allow location access, then choose Always so iOS can wake WakePoint when you reach your stop. iOS may only offer “While Using” at first; change it in Settings if needed.';
 const String msgNotificationRequired =
     'For alerts and notifications, please grant the Notification Permission.';
 const String msgActivityRequired =
@@ -99,6 +101,9 @@ const String sectionTracking = 'Tracking';
 const String sectionAlarm = 'Alarm Settings';
 const String sectionNotifications = 'Notifications';
 const String sectionPermissions = 'Permissions';
+const String sectionHistory = 'History';
+const String sectionData = 'Data';
+const String sectionAbout = 'About';
 
 //  Theme
 const String labelTheme = 'Theme';

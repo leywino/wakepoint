@@ -2,8 +2,10 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/pages/home_screen.dart';
+import 'package:wakepoint/pages/onboarding_screen.dart';
 import 'package:wakepoint/pages/permission_screen.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/permissions/permission_notifier.dart';
@@ -11,6 +13,7 @@ import 'package:wakepoint/providers/settings/settings_notifier.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  tzdata.initializeTimeZones();
   try {
     await FlutterDisplayMode.setHighRefreshRate();
   } catch (_) {
@@ -54,12 +57,15 @@ class MyApp extends ConsumerWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: permissions.when(
-        loading: () => const _SplashScreen(),
-        error: (error, stackTrace) => const PermissionScreen(),
-        data: (state) =>
-            state.isAuthorized ? const HomeScreen() : const PermissionScreen(),
-      ),
+      home: !settings.onboardingCompleted
+          ? const OnboardingScreen()
+          : permissions.when(
+              loading: () => const _SplashScreen(),
+              error: (error, stackTrace) => const PermissionScreen(),
+              data: (state) => state.isAuthorized
+                  ? const HomeScreen()
+                  : const PermissionScreen(),
+            ),
     );
   }
 }

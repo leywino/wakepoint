@@ -10,14 +10,13 @@ class Location extends Equatable {
 
   const Location({this.lng, this.lat});
 
-  factory Location.fromJson(Map<String, dynamic> json) => _$LocationFromJson(json);
+  factory Location.fromJson(Map<String, dynamic> json) =>
+      _$LocationFromJson(json);
 
   Map<String, dynamic> toJson() => _$LocationToJson(this);
 
-  Location copyWith({num? lng, num? lat}) => Location(
-        lng: lng ?? this.lng,
-        lat: lat ?? this.lat,
-      );
+  Location copyWith({num? lng, num? lat}) =>
+      Location(lng: lng ?? this.lng, lat: lat ?? this.lat);
 
   @override
   List<Object?> get props => [lng, lat];

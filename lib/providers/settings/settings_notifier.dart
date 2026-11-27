@@ -17,6 +17,15 @@ class SettingsNotifier extends _$SettingsNotifier {
   Future<void> setTheme(AppTheme theme) =>
       _update(state.copyWith(theme: theme));
 
+  Future<void> completeOnboarding() =>
+      _update(state.copyWith(onboardingCompleted: true));
+
+  Future<void> resetOnboarding() =>
+      _update(state.copyWith(onboardingCompleted: false));
+
+  Future<void> setRouteRecordingEnabled(bool enable) =>
+      _update(state.copyWith(routeRecordingEnabled: enable));
+
   Future<void> setEnableAlarmVibration(bool enable) =>
       _update(state.copyWith(enableAlarmVibration: enable));
 

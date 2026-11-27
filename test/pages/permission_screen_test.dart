@@ -36,7 +36,7 @@ void main() {
     expect(find.text(labelOptional), findsOneWidget);
     expect(find.text(permLocation), findsOneWidget);
     expect(find.text(permNotification), findsOneWidget);
-    expect(find.text(btnGrant), findsNWidgets(4));
+    expect(find.text(btnGrant), findsNWidgets(3));
   });
 
   testWidgets('granting location permission updates the tile', (tester) async {

@@ -3,6 +3,7 @@ import 'package:wakepoint/models/location_model.dart';
 import 'package:wakepoint/providers/location/location_repository.dart';
 import 'package:wakepoint/providers/location/location_state.dart';
 import 'package:wakepoint/utils/error_handler.dart';
+import 'package:wakepoint/utils/id_generator.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 part 'location_notifier.g.dart';
@@ -20,10 +21,11 @@ class LocationNotifier extends _$LocationNotifier {
   LocationRepository get _repository => ref.read(locationRepositoryProvider);
 
   Future<void> addLocation(LocationModel location) async {
-    final withId = location.createdAt == null
-        ? location.copyWith(createdAt: DateTime.now())
-        : location;
-    state = state.copyWith(locations: [...state.locations, withId]);
+    final withIdentity = location.copyWith(
+      createdAt: location.createdAt ?? DateTime.now(),
+      id: location.id ?? generateId(),
+    );
+    state = state.copyWith(locations: [...state.locations, withIdentity]);
     await _persist();
   }
 
@@ -44,7 +46,10 @@ class LocationNotifier extends _$LocationNotifier {
       return false;
     }
     final locations = [...state.locations];
-    locations[index] = updatedLocation.copyWith(createdAt: createdAt);
+    locations[index] = updatedLocation.copyWith(
+      createdAt: createdAt,
+      id: updatedLocation.id ?? locations[index].id,
+    );
     state = state.copyWith(locations: locations);
     await _persist();
     return true;
@@ -78,6 +83,25 @@ class LocationNotifier extends _$LocationNotifier {
     }
     state = LocationState(locations: locations, selectedIndex: selected);
     await _persist();
+  }
+
+  /// Replaces the entire collection (used by import and clear-data flows).
+  Future<void> replaceAll(List<LocationModel> locations) async {
+    state = LocationState(locations: List.of(locations));
+    await _persist();
+  }
+
+  Future<void> clear() async {
+    state = const LocationState();
+    try {
+      await _repository.clear();
+    } catch (error, stackTrace) {
+      ErrorHandler.reportAndNotify(
+        error,
+        stackTrace: stackTrace,
+        tag: 'LocationNotifier',
+      );
+    }
   }
 
   void setSelectedLocation(int index) {

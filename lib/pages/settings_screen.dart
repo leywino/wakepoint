@@ -1,9 +1,20 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/pages/data_management_screen.dart';
+import 'package:wakepoint/pages/diagnostics_screen.dart';
+import 'package:wakepoint/pages/trip_history_screen.dart';
+import 'package:wakepoint/providers/location/geofence_repository.dart';
+import 'package:wakepoint/providers/location/location_notifier.dart';
+import 'package:wakepoint/providers/location/tracking_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
+import 'package:wakepoint/providers/trip/trip_notifier.dart';
+import 'package:wakepoint/services/notification_service.dart';
+import 'package:wakepoint/services/widget_service.dart';
 import 'package:wakepoint/utils/unit_converter.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -15,8 +26,12 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with WidgetsBindingObserver {
-  bool _overlayGranted = false;
+  bool _fullScreenGranted = false;
   bool _batteryGranted = false;
+
+  bool get _isApple =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
   void initState() {
@@ -39,34 +54,81 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<void> _checkPermissions() async {
-    final overlayStatus = await Permission.systemAlertWindow.isGranted;
+    if (_isApple) {
+      if (mounted) {
+        setState(() {
+          _fullScreenGranted = false;
+          _batteryGranted = false;
+        });
+      }
+      return;
+    }
+    final fullScreenStatus = await ref
+        .read(geofenceRepositoryProvider)
+        .canUseFullScreenIntent();
     final batteryStatus = await Permission.ignoreBatteryOptimizations.isGranted;
 
     if (!mounted) return;
 
     setState(() {
-      _overlayGranted = overlayStatus;
+      _fullScreenGranted = fullScreenStatus;
       _batteryGranted = batteryStatus;
     });
   }
 
-  Future<void> _requestOverlayPermission() async {
-    final status = await Permission.systemAlertWindow.request();
-
+  Future<void> _requestFullScreenPermission() async {
+    await ref.read(geofenceRepositoryProvider).openAlarmPresentationSettings();
     if (!mounted) return;
-    setState(() => _overlayGranted = status.isGranted);
-
-    if (status.isGranted) {
-      await ref
-          .read(settingsNotifierProvider.notifier)
-          .setUseOverlayAlarmFeature(true);
-    }
+    await _checkPermissions();
   }
 
   Future<void> _requestBatteryPermission() async {
     final status = await Permission.ignoreBatteryOptimizations.request();
     if (!mounted) return;
     setState(() => _batteryGranted = status.isGranted);
+  }
+
+  Future<void> _confirmClearAllData() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear all data?'),
+        content: const Text(
+          'This removes every saved destination, the active trip and all '
+          'recorded trip history. Your settings are kept. This cannot be '
+          'undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear data'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final tracking = ref.read(trackingNotifierProvider.notifier);
+    if (ref.read(trackingNotifierProvider).isTracking) {
+      await tracking.stopTracking();
+    }
+    await ref.read(locationNotifierProvider.notifier).clear();
+    await ref.read(tripNotifierProvider.notifier).clearAll();
+    try {
+      await ref.read(notificationServiceProvider).cancelAlarmNotification();
+    } catch (_) {
+      // Notification cleanup is best effort; data is already clear.
+    }
+    await ref.read(widgetServiceProvider).clear();
+    if (!mounted) return;
+    Fluttertoast.showToast(msg: 'All WakePoint data cleared');
   }
 
   @override
@@ -90,16 +152,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           _buildTrackingSettings(settings, notifier),
           verticalSpaceMedium,
           const SettingsSectionTitle(title: sectionAlarm),
-          _AlarmSettingsSection(overlayGranted: _overlayGranted),
+          _AlarmSettingsSection(showSoundSelector: !_isApple),
           verticalSpaceMedium,
           const SettingsSectionTitle(title: sectionNotifications),
           _buildNotificationSettings(settings, notifier),
           verticalSpaceMedium,
-          if (!_overlayGranted || !_batteryGranted) ...[
+          const SettingsSectionTitle(title: sectionHistory),
+          _buildHistorySettings(),
+          verticalSpaceMedium,
+          const SettingsSectionTitle(title: sectionData),
+          _buildDataSettings(),
+          verticalSpaceMedium,
+          if (!_isApple && (!_fullScreenGranted || !_batteryGranted)) ...[
             const SettingsSectionTitle(title: sectionPermissions),
             _buildPermissionSettings(),
             verticalSpaceMedium,
           ],
+          const SettingsSectionTitle(title: sectionAbout),
+          _buildAbout(),
         ],
       ),
     );
@@ -267,13 +337,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   ) {
     return Column(
       children: [
-        SettingsSwitchTile(
-          title: labelPersistentNotification,
-          value: settings.enablePersistentNotification,
-          onChanged: (value) => notifier.setEnablePersistentNotification(value),
-          icon: Icons.push_pin,
-          subtitle: descEnablePersistent,
-        ),
+        // The persistent trip notification is an Android ongoing-notification
+        // concept. iOS arrival alerts are delivered by Core Location and
+        // UNUserNotificationCenter, so a toggle here would do nothing.
+        if (!_isApple)
+          SettingsSwitchTile(
+            title: labelPersistentNotification,
+            value: settings.enablePersistentNotification,
+            onChanged: (value) =>
+                notifier.setEnablePersistentNotification(value),
+            icon: Icons.push_pin,
+            subtitle: descEnablePersistent,
+          ),
       ],
     );
   }
@@ -281,18 +356,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   Widget _buildPermissionSettings() {
     return Column(
       children: [
-        if (!_overlayGranted)
+        if (!_fullScreenGranted)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.window),
-            title: const Text(permOverlay),
+            leading: const Icon(Icons.fullscreen),
+            title: const Text('Full-screen alarm access'),
             subtitle: const Text(msgOverlayNeededForAlerts),
             trailing: ElevatedButton(
-              onPressed: _requestOverlayPermission,
+              onPressed: _requestFullScreenPermission,
               child: const Text(btnGrant),
             ),
           ),
-        if (!_overlayGranted && !_batteryGranted) sizedBoxH10,
+        if (!_fullScreenGranted && !_batteryGranted) sizedBoxH10,
         if (!_batteryGranted)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -305,6 +380,147 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildHistorySettings() {
+    final history = ref.watch(tripNotifierProvider).history;
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.history),
+          title: const Text('Trip history'),
+          subtitle: Text(
+            history.isEmpty
+                ? 'No trips recorded yet'
+                : '${history.length} recorded trip(s)',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const TripHistoryScreen()),
+          ),
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.route_outlined),
+          title: const Text('Record route breadcrumbs'),
+          subtitle: const Text(
+            'Stores location points while WakePoint is open. Uses more storage '
+            'and battery; off by default.',
+          ),
+          value: ref.watch(settingsNotifierProvider).routeRecordingEnabled,
+          onChanged: (value) => ref
+              .read(settingsNotifierProvider.notifier)
+              .setRouteRecordingEnabled(value),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDataSettings() {
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.import_export),
+          title: const Text('Data & backup'),
+          subtitle: const Text(
+            'Export or import destinations and trip history',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const DataManagementScreen(),
+            ),
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            Icons.delete_forever,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          title: Text(
+            'Clear all data',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+          subtitle: const Text('Remove destinations, active trip and history'),
+          onTap: _confirmClearAllData,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAbout() {
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.info_outline),
+          title: const Text('WakePoint'),
+          subtitle: const Text('Version $kAppVersion'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _showAbout,
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.troubleshoot),
+          title: const Text('Diagnostics'),
+          subtitle: const Text(
+            'Capabilities, permissions, recent logs and safe alarm test',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const DiagnosticsScreen()),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showAbout() {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('About WakePoint'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Version $kAppVersion'),
+              const SizedBox(height: s12),
+              const Text(
+                'WakePoint stores destinations, settings and trip history on '
+                'this device. Backups are created only when you export them.',
+              ),
+              const SizedBox(height: s12),
+              Text(
+                _isApple
+                    ? 'On iPhone, arrival detection uses iOS region monitoring '
+                          'and local notifications. It is best-effort and can '
+                          'be delayed by Low Power Mode or if the app is '
+                          'force-quit.'
+                    : 'On Android, arrival detection uses Play Services '
+                          'geofencing. Battery savers may delay alerts; '
+                          'full-screen alarm access and unrestricted battery '
+                          'use improve reliability but are not guarantees.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -350,9 +566,12 @@ class _SettingsHeader extends StatelessWidget {
 }
 
 class _AlarmSettingsSection extends ConsumerWidget {
-  const _AlarmSettingsSection({required this.overlayGranted});
+  const _AlarmSettingsSection({required this.showSoundSelector});
 
-  final bool overlayGranted;
+  /// Android plays a native ringtone/alarm tone. iOS currently relies on the
+  /// system notification sound, so exposing an in-app tone picker there would
+  /// be misleading.
+  final bool showSoundSelector;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -367,28 +586,21 @@ class _AlarmSettingsSection extends ConsumerWidget {
           value: settings.enableAlarmVibration,
           onChanged: notifier.setEnableAlarmVibration,
         ),
-        SettingsSwitchTile(
-          title: labelUseOverlayAlarm,
-          subtitle: msgOverlayRequired,
-          icon: Icons.layers,
-          disabled: !overlayGranted,
-          value: settings.useOverlayAlarmFeature,
-          onChanged: overlayGranted ? notifier.setUseOverlayAlarmFeature : null,
-        ),
-        SettingsDropdownTile(
-          title: labelAlarmSound,
-          icon: Icons.music_note,
-          value: _getAlarmSoundLabel(settings.alarmSoundType),
-          options: [
-            _getAlarmSoundLabel(AlarmSoundType.ringtone),
-            _getAlarmSoundLabel(AlarmSoundType.alarm),
-          ],
-          onChanged: (value) {
-            if (value != null) {
-              notifier.setAlarmSoundType(_getAlarmSoundTypeFromString(value));
-            }
-          },
-        ),
+        if (showSoundSelector)
+          SettingsDropdownTile(
+            title: labelAlarmSound,
+            icon: Icons.music_note,
+            value: _getAlarmSoundLabel(settings.alarmSoundType),
+            options: [
+              _getAlarmSoundLabel(AlarmSoundType.ringtone),
+              _getAlarmSoundLabel(AlarmSoundType.alarm),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                notifier.setAlarmSoundType(_getAlarmSoundTypeFromString(value));
+              }
+            },
+          ),
         _buildAlarmDurationDropdownRow(settings, notifier),
       ],
     );
@@ -398,8 +610,6 @@ class _AlarmSettingsSection extends ConsumerWidget {
     SettingsState settings,
     SettingsNotifier notifier,
   ) {
-    final isDisabled = !settings.useOverlayAlarmFeature;
-
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.timer_outlined),
@@ -428,13 +638,11 @@ class _AlarmSettingsSection extends ConsumerWidget {
             child: Text(alarmDurationLabel90s),
           ),
         ],
-        onChanged: isDisabled
-            ? null
-            : (value) {
-                if (value != null) {
-                  notifier.setAlarmPlaybackDurationSeconds(value);
-                }
-              },
+        onChanged: (value) {
+          if (value != null) {
+            notifier.setAlarmPlaybackDurationSeconds(value);
+          }
+        },
       ),
     );
   }

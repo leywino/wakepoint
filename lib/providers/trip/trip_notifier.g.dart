@@ -44,7 +44,7 @@ final class TripNotifierProvider
   }
 }
 
-String _$tripNotifierHash() => r'eb97be20d90309cb929dc27b9cf6a5ab942d13b2';
+String _$tripNotifierHash() => r'053266ec909f3a47b18ff5282549749b38bfe63a';
 
 /// Records trip history while a destination is being monitored.
 

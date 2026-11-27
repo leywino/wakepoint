@@ -1,7 +1,6 @@
 import 'package:wakepoint/models/place.dart';
 import 'package:wakepoint/models/predictions_ola/prediction.dart';
 
-
 class OlaPlace implements Place {
   final Prediction prediction;
   @override

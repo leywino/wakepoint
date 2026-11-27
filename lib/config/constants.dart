@@ -5,8 +5,9 @@ export 'constant_sizes.dart';
 export 'constant_strings.dart';
 
 const String kDefaultFont = 'Poppins';
-const String googlePlacesApiKey =
-    String.fromEnvironment('GOOGLE_PLACES_API_KEY');
+const String googlePlacesApiKey = String.fromEnvironment(
+  'GOOGLE_PLACES_API_KEY',
+);
 const List<int> ksRadiusOptions = [
   100,
   150,
@@ -47,16 +48,10 @@ const List<int> ksRadiusOptions = [
   3500,
   4000,
   4500,
-  5000
+  5000,
 ];
 
-const List<double> kcDistanceNumberList = [
-  5.0,
-  7.5,
-  10.0,
-  12.5,
-  15.0,
-];
+const List<double> kcDistanceNumberList = [5.0, 7.5, 10.0, 12.5, 15.0];
 
 const int alarmDurationDismissed = 0;
 const int alarmDuration15s = 15;

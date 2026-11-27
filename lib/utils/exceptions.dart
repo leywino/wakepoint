@@ -49,3 +49,14 @@ class StorageException extends WakePointException {
 class AlarmException extends WakePointException {
   const AlarmException(super.message, {super.cause, super.stackTrace});
 }
+
+class DataTransferException extends WakePointException {
+  const DataTransferException(
+    super.message, {
+    this.details = const [],
+    super.cause,
+    super.stackTrace,
+  });
+
+  final List<String> details;
+}
