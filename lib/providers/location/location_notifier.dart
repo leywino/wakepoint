@@ -101,6 +101,20 @@ class LocationNotifier extends _$LocationNotifier {
 
   Future<void> removeLocation(int index) async {
     if (index < 0 || index >= state.locations.length) return;
+    await _removeWhere(state.locations[index].stableId);
+  }
+
+  /// Removes a destination by stable identity. Selection state is adjusted so
+  /// stale indices can never point at a different record afterwards.
+  Future<void> removeByStableId(String stableId) async {
+    await _removeWhere(stableId);
+  }
+
+  Future<void> _removeWhere(String stableId) async {
+    final index = state.locations.indexWhere(
+      (location) => location.stableId == stableId,
+    );
+    if (index < 0) return;
 
     final locations = [...state.locations]..removeAt(index);
     var selected = state.selectedIndex;

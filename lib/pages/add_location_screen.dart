@@ -35,8 +35,9 @@ class AddLocationScreen extends ConsumerStatefulWidget {
     this.locationToEdit,
   });
 
-  /// The user's current position, used as the map starting point.
-  final Position initialPosition;
+  /// The user's current position, used as the map starting point and for the
+  /// GPS accuracy overlay. May be null when editing without a GPS fix.
+  final Position? initialPosition;
   final LocationModel? locationToEdit;
 
   @override
@@ -82,10 +83,10 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
       return;
     }
 
-    _selectedLatLng = LatLng(
-      widget.initialPosition.latitude,
-      widget.initialPosition.longitude,
-    );
+    final initial = widget.initialPosition;
+    _selectedLatLng = initial == null
+        ? null
+        : LatLng(initial.latitude, initial.longitude);
     _radius = suggestedEffectiveRadius(_transportMode);
   }
 
@@ -330,9 +331,10 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
   LatLng get _mapFallback {
     final target = _selectedLatLng;
     if (target != null) return target;
+    final position = widget.initialPosition;
     return LatLng(
-      widget.initialPosition.latitude,
-      widget.initialPosition.longitude,
+      position?.latitude ?? 0,
+      position?.longitude ?? 0,
     );
   }
 
