@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/design/app_motion.dart';
+import 'package:wakepoint/design/app_tokens.dart';
+import 'package:wakepoint/design/widgets/wake_components.dart';
 import 'package:wakepoint/pages/home_screen.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/permissions/permission_notifier.dart';
@@ -64,25 +67,19 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
     }
   }
 
-  // Dialog for opening App Settings when permission is permanently denied
   void _openAppSettingsDialog(String permissionName) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(
-          '$permissionName Required',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        content: Text(
-          msgPermissionExplanation(permissionName),
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
+        icon: const Icon(Icons.lock_outline_rounded),
+        title: Text('$permissionName Required'),
+        content: Text(msgPermissionExplanation(permissionName)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text(btnCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () async {
               Navigator.pop(context);
               await openAppSettings();
@@ -98,7 +95,6 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
       defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
 
-  // Save first launch & navigate to home screen
   Future<void> _completeSetup() async {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setBool('first_launch_completed', true);
@@ -116,68 +112,176 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
         ref.watch(permissionNotifierProvider).asData?.value ??
         const PermissionState();
     final isMandatoryGranted = permissions.isAuthorized;
+    final grantedCount = [
+      permissions.locationGranted,
+      permissions.notificationGranted,
+    ].where((granted) => granted).length;
+    final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: s20,
-                  vertical: s24,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.screen,
+                  AppSpace.xl,
+                  AppSpace.screen,
+                  AppSpace.xl,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildHeader(),
-                    verticalSpaceSmall,
-                    _buildDescription(context),
-                    const SizedBox(height: 24),
-                    _buildPermissionSection(
-                      context,
-                      title: labelRequired,
-                      permissions: [
-                        _buildFlatPermissionTile(
-                          permLocation,
-                          _isApple
-                              ? msgLocationRequiredIos
-                              : msgLocationRequired,
-                          permissions.locationGranted,
-                          _requestLocationPermission,
+                    SizedBox(
+                      width: 58,
+                      height: 58,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
-                        _buildFlatPermissionTile(
-                          permNotification,
-                          msgNotificationRequired,
-                          permissions.notificationGranted,
-                          _requestNotificationPermission,
+                        child: Icon(
+                          Icons.navigation_rounded,
+                          size: 30,
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    AppSpace.hLg,
+                    Text(
+                      titleWelcome,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -.5,
+                      ),
+                    ),
+                    AppSpace.hXs,
+                    Text(
+                      msgGrantPermissions,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        height: 1.5,
+                      ),
+                    ),
+                    AppSpace.hLg,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: AppRadius.pill,
+                            child: LinearProgressIndicator(
+                              value: grantedCount / 2,
+                              minHeight: 6,
+                              backgroundColor:
+                                  theme.colorScheme.surfaceContainerHighest,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Text(
+                          '$grantedCount of 2 granted',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    if (_isApple)
-                      _buildPlatformGuidance(context)
-                    else
-                      _buildPermissionSection(
-                        context,
-                        title: labelOptional,
-                        permissions: [
-                          _buildFlatPermissionTile(
-                            permBattery,
-                            msgBatteryRecommended,
-                            permissions.batteryOptimizationIgnored,
-                            _requestBatteryPermission,
+                    AppSpace.hXl,
+                    WakeSectionHeader(
+                      eyebrow: 'Step 1',
+                      title: labelRequired,
+                      subtitle: 'Needed for trip tracking and arrival alerts.',
+                    ),
+                    AppSpace.hSm,
+                    WakeSurface(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                        vertical: AppSpace.xxs,
+                      ),
+                      child: Column(
+                        children: [
+                          _PermissionTile(
+                            icon: Icons.location_on_outlined,
+                            title: permLocation,
+                            description: _isApple
+                                ? msgLocationRequiredIos
+                                : msgLocationRequired,
+                            isGranted: permissions.locationGranted,
+                            onPressed: _requestLocationPermission,
+                          ),
+                          const Divider(height: 1),
+                          _PermissionTile(
+                            icon: Icons.notifications_outlined,
+                            title: permNotification,
+                            description: msgNotificationRequired,
+                            isGranted: permissions.notificationGranted,
+                            onPressed: _requestNotificationPermission,
                           ),
                         ],
                       ),
+                    ),
+                    AppSpace.hLg,
+                    if (_isApple)
+                      _buildPlatformGuidance(context)
+                    else ...[
+                      WakeSectionHeader(
+                        eyebrow: 'Recommended',
+                        title: labelOptional,
+                        subtitle: 'Improves reliability on aggressive battery savers.',
+                      ),
+                      AppSpace.hSm,
+                      WakeSurface(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.md,
+                          vertical: AppSpace.xxs,
+                        ),
+                        child: _PermissionTile(
+                          icon: Icons.battery_saver_outlined,
+                          title: permBattery,
+                          description: msgBatteryRecommended,
+                          isGranted: permissions.batteryOptimizationIgnored,
+                          onPressed: _requestBatteryPermission,
+                        ),
+                      ),
+                    ],
+                    AppSpace.hMd,
+                    Center(
+                      child: Text(
+                        'You can change these later in Settings.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(20),
-              child: _buildGetStartedButton(isMandatoryGranted),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.screen,
+                AppSpace.xs,
+                AppSpace.screen,
+                AppSpace.md,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: isMandatoryGranted ? _completeSetup : null,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(54),
+                  ),
+                  child: const Text(
+                    btnGetStarted,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: kDefaultFont,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -185,178 +289,115 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
     );
   }
 
-  Widget _buildFlatPermissionTile(
-    String title,
-    String description,
-    bool isGranted,
-    VoidCallback onPressed,
-  ) {
+  Widget _buildPlatformGuidance(BuildContext context) {
+    final theme = Theme.of(context);
+    return WakeInfoBanner(
+      tone: WakeTone.info,
+      icon: Icons.phone_iphone_rounded,
+      title: 'Background tips for iPhone',
+      message:
+          '• Set Location to Always and keep Precise Location on.\n'
+          '• Keep WakePoint allowed in Background App Refresh.\n'
+          '• Low Power Mode can delay background delivery.\n'
+          '• If you force-quit WakePoint, iOS may not relaunch it for '
+          'location events until you open it again.',
+      action: TextButton(
+        onPressed: openAppSettings,
+        child: Text(
+          btnOpenSettings,
+          style: TextStyle(color: theme.colorScheme.onSecondaryContainer),
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionTile extends StatelessWidget {
+  const _PermissionTile({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.isGranted,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final bool isGranted;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final grantedColor = theme.colorScheme.primary;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: isGranted
+                  ? theme.colorScheme.primaryContainer
+                  : theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Icon(
+              icon,
+              size: 19,
+              color: isGranted
+                  ? theme.colorScheme.onPrimaryContainer
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontFamily: kDefaultFont,
-                    fontWeight: FontWeight.w500,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   description,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontFamily: kDefaultFont,
-                    color: Theme.of(context).textTheme.bodySmall?.color
-                        ?.withValues(alpha: 0.7),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.4,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          ElevatedButton(
-            onPressed: isGranted ? null : onPressed,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              minimumSize: const Size(s75, s40),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(s16),
-                side: BorderSide(
-                  color: Theme.of(context).colorScheme.primary
-                      .withValues(alpha: 0.5),
-                ),
-              ),
-            ),
+          const SizedBox(width: AppSpace.xs),
+          AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotionTokens.fast),
             child: isGranted
-                ? Icon(
-                    Icons.check,
-                    color: Theme.of(context).colorScheme.primary,
+                ? Padding(
+                    key: const ValueKey('granted'),
+                    padding: const EdgeInsets.only(top: 7, right: 6),
+                    child: Icon(Icons.check, color: grantedColor, size: 22),
                   )
-                : const Text(
-                    btnGrant,
-                    style: TextStyle(fontSize: s14, fontFamily: kDefaultFont),
+                : OutlinedButton(
+                    key: const ValueKey('grant'),
+                    onPressed: onPressed,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(72, 38),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm,
+                      ),
+                    ),
+                    child: const Text(btnGrant),
                   ),
           ),
         ],
-      ),
-    );
-  }
-
-  // Helper to build the header with icon and title
-  Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          Icons.rocket_launch_rounded,
-          size: s50,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        verticalSpaceMedium,
-        Text(
-          titleWelcome,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.bold, fontFamily: kDefaultFont),
-        ),
-      ],
-    );
-  }
-
-  // Helper to build the descriptive text
-  Widget _buildDescription(BuildContext context) {
-    return Text(
-      msgGrantPermissions,
-      style: Theme.of(context).textTheme.bodyMedium
-          ?.copyWith(fontFamily: kDefaultFont),
-    );
-  }
-
-  Widget _buildPlatformGuidance(BuildContext context) {
-    return Card(
-      elevation: 0,
-      color: Theme.of(context).colorScheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(s16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Background tips for iPhone',
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: s8),
-            const Text(
-              '• Set Location to Always and keep Precise Location on.\n'
-              '• Keep WakePoint allowed in Background App Refresh.\n'
-              '• Low Power Mode can delay background delivery.\n'
-              '• If you force-quit WakePoint, iOS may not relaunch it for '
-              'location events until you open it again.',
-            ),
-            const SizedBox(height: s8),
-            TextButton(
-              onPressed: openAppSettings,
-              child: const Text(btnOpenSettings),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Helper to build a section of permissions (e.g., Required or Optional)
-  Widget _buildPermissionSection(
-    BuildContext context, {
-    required String title,
-    required List<Widget> permissions,
-  }) {
-    return Card(
-      elevation: s2,
-      clipBehavior: Clip.hardEdge,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(s12)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: s10, vertical: s12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontFamily: kDefaultFont),
-            ),
-            verticalSpaceSmall,
-            ...permissions,
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Helper to build the "Get Started" button
-  Widget _buildGetStartedButton(bool isMandatoryGranted) {
-    return ElevatedButton(
-      onPressed: isMandatoryGranted ? _completeSetup : null,
-      style: ElevatedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: s10),
-        minimumSize: const Size(double.infinity, s30),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(s16)),
-      ),
-      child: const Text(
-        btnGetStarted,
-        style: TextStyle(
-          fontSize: s16,
-          fontWeight: FontWeight.bold,
-          fontFamily: kDefaultFont,
-        ),
       ),
     );
   }

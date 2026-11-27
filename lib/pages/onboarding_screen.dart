@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/design/app_colors.dart';
+import 'package:wakepoint/design/app_motion.dart';
+import 'package:wakepoint/design/app_tokens.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -12,6 +15,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  static const _pageCount = 4;
   final PageController _controller = PageController();
   int _page = 0;
 
@@ -30,26 +34,64 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _next() {
-    if (_page >= 3) {
+    if (_page >= _pageCount - 1) {
       _finish();
       return;
     }
     _controller.nextPage(
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOut,
+      duration: AppMotion.of(context, const Duration(milliseconds: 320)),
+      curve: AppMotionTokens.emphasized,
+    );
+  }
+
+  void _back() {
+    _controller.previousPage(
+      duration: AppMotion.of(context, const Duration(milliseconds: 320)),
+      curve: AppMotionTokens.emphasized,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _finish, child: const Text('Skip')),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.xs,
+                AppSpace.xs,
+                0,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                    ),
+                    child: Icon(
+                      Icons.navigation_rounded,
+                      size: 17,
+                      color: theme.colorScheme.onPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.xs),
+                  Text(
+                    appName,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton(onPressed: _finish, child: const Text('Skip')),
+                ],
+              ),
             ),
             Expanded(
               child: PageView(
@@ -57,14 +99,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 onPageChanged: (value) => setState(() => _page = value),
                 children: [
                   _OnboardingPage(
+                    step: 1,
                     icon: Icons.alarm_on_rounded,
                     title: 'Wake up at your stop',
                     body:
-                        'WakePoint monitors the area around your destination '
+                        'WakePoint watches the area around your destination '
                         'and alerts you before you arrive — even when the app '
                         'is in the background.',
                   ),
                   _OnboardingPage(
+                    step: 2,
                     icon: Icons.location_on_rounded,
                     title: 'Location, explained',
                     body: _isApple
@@ -80,6 +124,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               'appear over the lock screen.',
                   ),
                   const _OnboardingPage(
+                    step: 3,
                     icon: Icons.add_location_alt_rounded,
                     title: 'Add your first destination',
                     body:
@@ -88,6 +133,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         'edit or delete destinations at any time.',
                   ),
                   const _OnboardingPage(
+                    step: 4,
                     icon: Icons.route_rounded,
                     title: 'Start your trip',
                     body:
@@ -100,30 +146,69 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(s20),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.sm,
+                AppSpace.xl,
+                AppSpace.lg,
+              ),
+              child: Column(
                 children: [
                   Row(
-                    children: List.generate(4, (index) {
-                      final active = index == _page;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        margin: const EdgeInsets.only(right: s6),
-                        width: active ? 22 : 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: active
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outlineVariant,
-                          borderRadius: BorderRadius.circular(4),
+                    children: [
+                      for (var index = 0; index < _pageCount; index++)
+                        AnimatedContainer(
+                          duration: AppMotion.of(
+                            context,
+                            AppMotionTokens.normal,
+                          ),
+                          curve: AppMotionTokens.standard,
+                          margin: const EdgeInsets.only(right: 6),
+                          width: index == _page ? 24 : 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: index == _page
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.outlineVariant,
+                            borderRadius: AppRadius.pill,
+                          ),
                         ),
-                      );
-                    }),
+                      const Spacer(),
+                      Text(
+                        '${_page + 1} / $_pageCount',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: _next,
-                    child: Text(_page >= 3 ? 'Get started' : 'Next'),
+                  AppSpace.hMd,
+                  Row(
+                    children: [
+                      if (_page > 0) ...[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _back,
+                            child: const Text('Back'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                      ],
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: _next,
+                          icon: Icon(
+                            _page >= _pageCount - 1
+                                ? Icons.check_rounded
+                                : Icons.arrow_forward_rounded,
+                          ),
+                          label: Text(
+                            _page >= _pageCount - 1 ? 'Get started' : 'Next',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -137,11 +222,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
 class _OnboardingPage extends StatelessWidget {
   const _OnboardingPage({
+    required this.step,
     required this.icon,
     required this.title,
     required this.body,
   });
 
+  final int step;
   final IconData icon;
   final String title;
   final String body;
@@ -150,37 +237,77 @@ class _OnboardingPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(s32),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        AppSpace.xxl,
+        AppSpace.xl,
+        AppSpace.xl,
+      ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: s48),
-          Container(
-            padding: const EdgeInsets.all(s24),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              size: 64,
-              color: theme.colorScheme.onPrimaryContainer,
-              semanticLabel: title,
+          Center(
+            child: SizedBox(
+              width: 190,
+              height: 190,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Transform.translate(
+                    offset: const Offset(16, 12),
+                    child: Container(
+                      width: 142,
+                      height: 142,
+                      decoration: BoxDecoration(
+                        color: context.wakeColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(44),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 150,
+                    height: 150,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(46),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 62,
+                      color: theme.colorScheme.onPrimaryContainer,
+                      semanticLabel: title,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: s32),
+          AppSpace.hXl,
+          Text(
+            'STEP $step OF 4',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.primary,
+              letterSpacing: 1.2,
+            ),
+          ),
+          AppSpace.hXs,
           Text(
             title,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.bold,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              letterSpacing: -.5,
             ),
           ),
-          const SizedBox(height: s16),
+          AppSpace.hSm,
           Text(
             body,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              height: 1.55,
+            ),
           ),
         ],
       ),
