@@ -334,7 +334,12 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
   Widget _buildOverlayContent(ThemeData theme) {
     if (_isLoading) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, AppSpace.sm),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.md,
+          AppSpace.md,
+          AppSpace.md,
+          AppSpace.sm,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,9 +374,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
               color: theme.colorScheme.error,
             ),
             const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: Text(_error!, style: theme.textTheme.bodySmall),
-            ),
+            Expanded(child: Text(_error!, style: theme.textTheme.bodySmall)),
             TextButton(
               onPressed: () => _search(_query),
               child: const Text('Retry'),

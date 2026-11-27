@@ -332,10 +332,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
     final target = _selectedLatLng;
     if (target != null) return target;
     final position = widget.initialPosition;
-    return LatLng(
-      position?.latitude ?? 0,
-      position?.longitude ?? 0,
-    );
+    return LatLng(position?.latitude ?? 0, position?.longitude ?? 0);
   }
 
   Widget _buildSearchRow(ThemeData theme) {
@@ -469,8 +466,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed:
-                      _nameController.text.trim().isEmpty || _saving
+                  onPressed: _nameController.text.trim().isEmpty || _saving
                       ? null
                       : _save,
                   icon: _saving
@@ -480,9 +476,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.check_rounded, size: 20),
-                  label: Text(
-                    _isEditing ? 'Save changes' : 'Save destination',
-                  ),
+                  label: Text(_isEditing ? 'Save changes' : 'Save destination'),
                 ),
               ),
             ),
@@ -617,9 +611,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
                 label: const Text('Copy'),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 32),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.xs,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),

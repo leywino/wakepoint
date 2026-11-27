@@ -312,11 +312,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
         shape: BoxShape.circle,
         color: wake.alarmContainer,
       ),
-      child: Icon(
-        Icons.alarm_rounded,
-        size: 52,
-        color: wake.onAlarmContainer,
-      ),
+      child: Icon(Icons.alarm_rounded, size: 52, color: wake.onAlarmContainer),
     );
 
     final reduced = AppMotion.reduced(context);

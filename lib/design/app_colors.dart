@@ -107,14 +107,22 @@ class WakeColors extends ThemeExtension<WakeColors> {
     if (other == null) return this;
     return WakeColors(
       success: Color.lerp(success, other.success, t)!,
-      successContainer: Color.lerp(successContainer, other.successContainer, t)!,
+      successContainer: Color.lerp(
+        successContainer,
+        other.successContainer,
+        t,
+      )!,
       onSuccessContainer: Color.lerp(
         onSuccessContainer,
         other.onSuccessContainer,
         t,
       )!,
       warning: Color.lerp(warning, other.warning, t)!,
-      warningContainer: Color.lerp(warningContainer, other.warningContainer, t)!,
+      warningContainer: Color.lerp(
+        warningContainer,
+        other.warningContainer,
+        t,
+      )!,
       onWarningContainer: Color.lerp(
         onWarningContainer,
         other.onWarningContainer,
@@ -122,7 +130,11 @@ class WakeColors extends ThemeExtension<WakeColors> {
       )!,
       alarm: Color.lerp(alarm, other.alarm, t)!,
       alarmContainer: Color.lerp(alarmContainer, other.alarmContainer, t)!,
-      onAlarmContainer: Color.lerp(onAlarmContainer, other.onAlarmContainer, t)!,
+      onAlarmContainer: Color.lerp(
+        onAlarmContainer,
+        other.onAlarmContainer,
+        t,
+      )!,
       arrival: Color.lerp(arrival, other.arrival, t)!,
       approach: Color.lerp(approach, other.approach, t)!,
       tracking: Color.lerp(tracking, other.tracking, t)!,

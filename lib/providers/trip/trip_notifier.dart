@@ -182,10 +182,11 @@ class TripNotifier extends _$TripNotifier {
 
   /// Replaces history wholesale after a validated import.
   Future<void> replaceHistory(List<TripModel> trips) async {
-    final sorted = trips
-        .map((trip) => trip.copyWith(route: _boundedRoute(trip.route)))
-        .toList()
-      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final sorted =
+        trips
+            .map((trip) => trip.copyWith(route: _boundedRoute(trip.route)))
+            .toList()
+          ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     state = state.copyWith(history: sorted.take(kMaxTripHistory).toList());
     await _persist();
   }

@@ -431,13 +431,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       }
     });
 
-    // Prune selection ids whose destination disappeared.
-    if (_isSelectionMode) {
-      final live = locationState.locations
-          .map((location) => location.stableId)
-          .toSet();
-      _selectedIds.removeWhere((id) => !live.contains(id));
-    }
+    ref.listen<LocationState>(locationNotifierProvider, (previous, next) {
+      if (!_isSelectionMode) return;
+      final live = next.locations.map((location) => location.stableId).toSet();
+      if (_selectedIds.every(live.contains)) return;
+      setState(() {
+        _selectedIds.removeWhere((id) => !live.contains(id));
+        if (_selectedIds.isEmpty) _isSelectionMode = false;
+      });
+    });
 
     final target = _resolveTripTarget(locationState, trackingState);
 
@@ -481,9 +483,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         child: Text(
           _isSelectionMode ? '${_selectedIds.length} selected' : appName,
           key: ValueKey(_isSelectionMode),
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
       actions: _isSelectionMode
@@ -589,8 +590,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               compact: true,
               icon: Icons.explore_off_rounded,
               title: 'No destinations yet',
-              message:
-                  'Add your stop to get a wake up alert when you arrive.',
+              message: 'Add your stop to get a wake up alert when you arrive.',
               action: FilledButton.icon(
                 onPressed: _openAddLocation,
                 icon: const Icon(Icons.add_location_alt_outlined),
@@ -670,8 +670,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final bool approaching = trackingState.isApproaching;
     final bool alarm = alarmState.isActive;
 
-    final (String eyebrow, String status, Color statusColor, Color statusBg) =
-        alarm
+    final (
+      String eyebrow,
+      String status,
+      Color statusColor,
+      Color statusBg,
+    ) = alarm
         ? ('Alarm active', 'Arrived', wake.alarm, wake.alarmContainer)
         : approaching
         ? ('Live trip', 'Approaching', wake.approach, wake.warningContainer)
@@ -1060,10 +1064,7 @@ class _DestinationCard extends StatelessWidget {
             ),
             const SizedBox(width: AppSpace.xs),
             if (isSelectionMode)
-              Checkbox(
-                value: isChecked,
-                onChanged: (_) => onTap(),
-              )
+              Checkbox(value: isChecked, onChanged: (_) => onTap())
             else
               Icon(
                 isTripTarget
@@ -1125,10 +1126,8 @@ class _MetaChip extends StatelessWidget {
           const SizedBox(width: 5),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: color, fontWeight: FontWeight.w600),
           ),
         ],
       ),

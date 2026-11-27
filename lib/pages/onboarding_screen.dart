@@ -236,81 +236,95 @@ class _OnboardingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.xl,
-        AppSpace.xxl,
-        AppSpace.xl,
-        AppSpace.xl,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: SizedBox(
-              width: 190,
-              height: 190,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Transform.translate(
-                    offset: const Offset(16, 12),
-                    child: Container(
-                      width: 142,
-                      height: 142,
-                      decoration: BoxDecoration(
-                        color: context.wakeColors.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(44),
-                        border: Border.all(
-                          color: theme.colorScheme.outlineVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: 150,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(46),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 62,
-                      color: theme.colorScheme.onPrimaryContainer,
-                      semanticLabel: title,
-                    ),
-                  ),
-                ],
+    const padding = EdgeInsets.fromLTRB(
+      AppSpace.xl,
+      AppSpace.xxl,
+      AppSpace.xl,
+      AppSpace.xl,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: padding,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - padding.vertical).clamp(
+                0,
+                double.infinity,
               ),
             ),
-          ),
-          AppSpace.hXl,
-          Text(
-            'STEP $step OF 4',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.primary,
-              letterSpacing: 1.2,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: SizedBox(
+                    width: 190,
+                    height: 190,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Transform.translate(
+                          offset: const Offset(16, 12),
+                          child: Container(
+                            width: 142,
+                            height: 142,
+                            decoration: BoxDecoration(
+                              color: context.wakeColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(44),
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          width: 150,
+                          height: 150,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(46),
+                          ),
+                          child: Icon(
+                            icon,
+                            size: 62,
+                            color: theme.colorScheme.onPrimaryContainer,
+                            semanticLabel: title,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                AppSpace.hXl,
+                Text(
+                  'STEP $step OF 4',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                AppSpace.hXs,
+                Text(
+                  title,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -.5,
+                  ),
+                ),
+                AppSpace.hSm,
+                Text(
+                  body,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.55,
+                  ),
+                ),
+              ],
             ),
           ),
-          AppSpace.hXs,
-          Text(
-            title,
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              letterSpacing: -.5,
-            ),
-          ),
-          AppSpace.hSm,
-          Text(
-            body,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              height: 1.55,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -99,7 +99,10 @@ class _MapWidgetState extends State<MapWidget> {
       _radius = radius.clamp(50, 20000).toDouble();
       _lastZoomRadius = radius;
       _zoom = _zoomForRadius(_radius);
-      _animateTo(_mapController, widget.selectedLatLng ?? widget.initialPosition);
+      _animateTo(
+        _mapController,
+        widget.selectedLatLng ?? widget.initialPosition,
+      );
     }
 
     final selection = widget.selectedLatLng;
@@ -216,9 +219,7 @@ class _MapWidgetState extends State<MapWidget> {
         position: selection,
         draggable: widget.markerDraggable,
         onDragEnd: _onTap,
-        icon: BitmapDescriptor.defaultMarkerWithHue(
-          BitmapDescriptor.hueCyan,
-        ),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan),
         infoWindow: const InfoWindow(title: 'Destination'),
       ),
     };

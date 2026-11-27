@@ -10,7 +10,11 @@ const String _logTag = 'PlacesService';
 void logHere(String message) => log(message, tag: _logTag);
 
 class PlacesService {
-  PlacesService({Dio? dio}) : _dio = dio ?? Dio();
+  PlacesService({Dio? dio}) : _dio = dio ?? Dio() {
+    _dio.options.connectTimeout ??= const Duration(seconds: 8);
+    _dio.options.sendTimeout ??= const Duration(seconds: 8);
+    _dio.options.receiveTimeout ??= const Duration(seconds: 8);
+  }
 
   final Dio _dio;
 
@@ -31,7 +35,7 @@ class PlacesService {
       String url =
           '$baseUrl?input=${Uri.encodeComponent(query)}$location$types&api_key=$apiKey';
 
-      logHere('Fetching Ola predictions: $url');
+      logHere('Fetching place predictions');
 
       final response = await _dio.get(url, cancelToken: cancelToken);
 
@@ -91,7 +95,7 @@ class PlacesService {
             'X-Goog-Api-Key': apiKey,
             'X-Goog-FieldMask':
                 'places.displayName,places.formattedAddress,'
-                    'places.location,places.rating',
+                'places.location,places.rating',
           },
         ),
         data: {

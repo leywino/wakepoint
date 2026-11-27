@@ -344,23 +344,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     SettingsState settings,
     SettingsNotifier notifier,
   ) {
+    final theme = Theme.of(context);
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.straighten),
       title: const Text(labelUnitSystem),
-      trailing: DropdownButton<UnitSystem>(
-        value: settings.preferredUnitSystem,
-        items: UnitSystem.values.map((system) {
-          return DropdownMenuItem(
-            value: system,
-            child: Text(UnitConverter.getUnitSystemLabels()[system.index]),
-          );
-        }).toList(),
-        onChanged: (newSystem) {
-          if (newSystem != null) {
-            notifier.setPreferredUnitSystem(newSystem);
-          }
-        },
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<UnitSystem>(
+            value: settings.preferredUnitSystem,
+            isDense: true,
+            borderRadius: AppRadius.control,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface,
+            ),
+            items: UnitSystem.values.map((system) {
+              return DropdownMenuItem(
+                value: system,
+                child: Text(UnitConverter.getUnitSystemLabels()[system.index]),
+              );
+            }).toList(),
+            onChanged: (newSystem) {
+              if (newSystem != null) {
+                notifier.setPreferredUnitSystem(newSystem);
+              }
+            },
+          ),
+        ),
       ),
     );
   }

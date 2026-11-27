@@ -32,7 +32,10 @@ class WakeSurface extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? scheme.surfaceContainerLow,
         borderRadius: borderRadius,
-        border: Border.all(color: borderColor ?? scheme.outlineVariant, width: .8),
+        border: Border.all(
+          color: borderColor ?? scheme.outlineVariant,
+          width: .8,
+        ),
       ),
       child: child,
     );
@@ -149,7 +152,10 @@ class WakeSectionHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: AppSpace.sm), trailing!],
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpace.sm),
+            trailing!,
+          ],
         ],
       ),
     );
@@ -202,10 +208,11 @@ class WakeStatusPill extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: (compact
-                      ? theme.textTheme.labelSmall
-                      : theme.textTheme.labelMedium)
-                  ?.copyWith(color: color, fontWeight: FontWeight.w600),
+              style:
+                  (compact
+                          ? theme.textTheme.labelSmall
+                          : theme.textTheme.labelMedium)
+                      ?.copyWith(color: color, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -282,18 +289,15 @@ class WakeInfoBanner extends StatelessWidget {
                 if (title != null) ...[
                   Text(
                     title!,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: foreground,
-                    ),
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: foreground),
                   ),
                   const SizedBox(height: 2),
                 ],
                 Text(
                   message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: foreground,
-                    height: 1.45,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: foreground, height: 1.45),
                 ),
               ],
             ),

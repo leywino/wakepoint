@@ -296,7 +296,9 @@ abstract final class WakeTheme {
           color: scheme.inverseSurface,
           borderRadius: AppRadius.control,
         ),
-        textStyle: textTheme.bodySmall?.copyWith(color: scheme.onInverseSurface),
+        textStyle: textTheme.bodySmall?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
       ),
     );
   }
