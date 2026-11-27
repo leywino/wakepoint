@@ -4,6 +4,9 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/design/app_motion.dart';
+import 'package:wakepoint/design/app_tokens.dart';
+import 'package:wakepoint/design/widgets/wake_components.dart';
 import 'package:wakepoint/pages/data_management_screen.dart';
 import 'package:wakepoint/pages/diagnostics_screen.dart';
 import 'package:wakepoint/pages/trip_history_screen.dart';
@@ -127,11 +130,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     } catch (error, stackTrace) {
       // Data is already cleared, so do not fail the whole action, but do not
       // hide the failure either: a stale alarm notification is user-visible.
-      ErrorHandler.report(
-        error,
-        stackTrace: stackTrace,
-        tag: 'SettingsScreen',
-      );
+      ErrorHandler.report(error, stackTrace: stackTrace, tag: 'SettingsScreen');
     }
     await ref.read(widgetServiceProvider).clear();
     if (!mounted) return;
@@ -144,39 +143,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final notifier = ref.read(settingsNotifierProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(title: const Text(sectionSettings)),
       body: ListView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.all(s16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.screen,
+          AppSpace.xs,
+          AppSpace.screen,
+          AppSpace.xxxl,
+        ),
         children: [
-          const _SettingsHeader(title: sectionSettings),
-          verticalSpaceMedium,
-          const SettingsSectionTitle(title: sectionGeneral),
-          _buildThemeSelection(settings, notifier),
-          _buildUnitSystemSelection(settings, notifier),
-          verticalSpaceMedium,
-          const SettingsSectionTitle(title: sectionTracking),
-          _buildTrackingSettings(settings, notifier),
-          verticalSpaceMedium,
-          const SettingsSectionTitle(title: sectionAlarm),
-          _AlarmSettingsSection(showSoundSelector: !_isApple),
-          verticalSpaceMedium,
-          const SettingsSectionTitle(title: sectionNotifications),
-          _buildNotificationSettings(settings, notifier),
-          verticalSpaceMedium,
-          const SettingsSectionTitle(title: sectionHistory),
-          _buildHistorySettings(),
-          verticalSpaceMedium,
-          const SettingsSectionTitle(title: sectionData),
-          _buildDataSettings(),
-          verticalSpaceMedium,
-          if (!_isApple && (!_fullScreenGranted || !_batteryGranted)) ...[
-            const SettingsSectionTitle(title: sectionPermissions),
-            _buildPermissionSettings(),
-            verticalSpaceMedium,
+          const WakeSectionHeader(title: sectionGeneral),
+          AppSpace.hXs,
+          _group([
+            _buildThemeSelection(settings, notifier),
+            _buildUnitSystemSelection(settings, notifier),
+          ]),
+          AppSpace.hLg,
+          const WakeSectionHeader(title: sectionTracking),
+          AppSpace.hXs,
+          _group([_buildTrackingSettings(settings, notifier)]),
+          AppSpace.hLg,
+          const WakeSectionHeader(title: sectionAlarm),
+          AppSpace.hXs,
+          _group([_AlarmSettingsSection(showSoundSelector: !_isApple)]),
+          if (!_isApple) ...[
+            AppSpace.hXl,
+            const WakeSectionHeader(
+              eyebrow: 'While travelling',
+              title: sectionNotifications,
+            ),
+            AppSpace.hXs,
+            _group([_buildNotificationSettings(settings, notifier)]),
           ],
-          const SettingsSectionTitle(title: sectionAbout),
-          _buildAbout(),
+          AppSpace.hLg,
+          const WakeSectionHeader(eyebrow: 'Activity', title: sectionHistory),
+          AppSpace.hXs,
+          _group([_buildHistorySettings()]),
+          AppSpace.hLg,
+          const WakeSectionHeader(eyebrow: 'Storage', title: sectionData),
+          AppSpace.hXs,
+          _group([_buildDataSettings()]),
+          if (!_isApple && (!_fullScreenGranted || !_batteryGranted)) ...[
+            AppSpace.hXl,
+            const WakeSectionHeader(
+              eyebrow: 'Reliability',
+              title: sectionPermissions,
+            ),
+            AppSpace.hXs,
+            _group([_buildPermissionSettings()]),
+          ],
+          AppSpace.hLg,
+          const WakeSectionHeader(eyebrow: 'WakePoint', title: sectionAbout),
+          AppSpace.hXs,
+          _group([_buildAbout()]),
+        ],
+      ),
+    );
+  }
+
+  Widget _group(List<Widget> children) {
+    return WakeSurface(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.xxs,
+      ),
+      child: Column(
+        children: [
+          for (var index = 0; index < children.length; index++) ...[
+            Material(color: Colors.transparent, child: children[index]),
+            if (index != children.length - 1) const Divider(height: 1),
+          ],
         ],
       ),
     );
@@ -201,58 +238,94 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   void _showThemeDialog(SettingsState settings, SettingsNotifier notifier) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(s16)),
-      ),
+      showDragHandle: true,
       builder: (context) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(s8),
-              child: Text(titleSelectTheme, style: TextStyle(fontSize: s18)),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              0,
+              AppSpace.lg,
+              AppSpace.lg,
             ),
-            _buildThemeOption(
-              notifier,
-              settings.theme,
-              AppTheme.system,
-              valSystemDefault,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  titleSelectTheme,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                AppSpace.hXs,
+                _buildThemeOption(
+                  settings.theme,
+                  AppTheme.system,
+                  valSystemDefault,
+                  Icons.brightness_auto_rounded,
+                  notifier,
+                ),
+                _buildThemeOption(
+                  settings.theme,
+                  AppTheme.light,
+                  valLightMode,
+                  Icons.light_mode_outlined,
+                  notifier,
+                ),
+                _buildThemeOption(
+                  settings.theme,
+                  AppTheme.dark,
+                  valDarkMode,
+                  Icons.dark_mode_outlined,
+                  notifier,
+                ),
+              ],
             ),
-            _buildThemeOption(
-              notifier,
-              settings.theme,
-              AppTheme.light,
-              valLightMode,
-            ),
-            _buildThemeOption(
-              notifier,
-              settings.theme,
-              AppTheme.dark,
-              valDarkMode,
-            ),
-            sizedBoxH10,
-          ],
+          ),
         );
       },
     );
   }
 
   Widget _buildThemeOption(
-    SettingsNotifier notifier,
     AppTheme current,
     AppTheme value,
     String label,
+    IconData icon,
+    SettingsNotifier notifier,
   ) {
-    return RadioGroup<AppTheme>(
-      groupValue: current,
-      onChanged: (newTheme) {
-        if (newTheme != null) {
-          notifier.setTheme(newTheme);
+    final selected = current == value;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.xs),
+      child: WakeSurface(
+        color: selected
+            ? Theme.of(context).colorScheme.primaryContainer
+                  .withValues(alpha: .45)
+            : null,
+        onTap: () {
+          notifier.setTheme(value);
           Navigator.pop(context);
-        }
-      },
-      child: RadioListTile<AppTheme>(title: Text(label), value: value),
+        },
+        child: Row(
+          children: [
+            Icon(icon, size: 20),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+            ),
+            AnimatedSwitcher(
+              duration: AppMotion.of(context, AppMotionTokens.fast),
+              child: selected
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      key: const ValueKey('selected'),
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -548,25 +621,6 @@ class SettingsSectionTitle extends StatelessWidget {
           color: theme.colorScheme.primary,
           fontWeight: FontWeight.bold,
         ),
-      ),
-    );
-  }
-}
-
-class _SettingsHeader extends StatelessWidget {
-  const _SettingsHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Text(
-      title,
-      style: TextStyle(
-        fontSize: s32,
-        fontWeight: FontWeight.bold,
-        color: theme.colorScheme.onSurface,
       ),
     );
   }
