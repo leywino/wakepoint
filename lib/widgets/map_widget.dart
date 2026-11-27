@@ -1,16 +1,17 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
-import 'package:wakepoint/providers/settings/settings_notifier.dart';
-import 'package:wakepoint/providers/settings/settings_state.dart';
+import 'package:wakepoint/design/app_colors.dart';
+import 'package:wakepoint/design/app_tokens.dart';
 import 'package:wakepoint/utils/utils.dart';
 
 const String _logTag = 'MapWidget';
 void logHere(String message) => log(message, tag: _logTag);
 
+/// Map surface with a selected destination marker, arrival radius and GPS
+/// accuracy overlay. The map style follows the active brightness at runtime.
 class MapWidget extends StatefulWidget {
   const MapWidget({
     super.key,
@@ -23,6 +24,8 @@ class MapWidget extends StatefulWidget {
     this.radius,
     this.currentPosition,
     this.showRecenterControl = false,
+    this.markerDraggable = true,
+    this.mapPadding = EdgeInsets.zero,
   });
 
   final LatLng? selectedLatLng;
@@ -34,55 +37,79 @@ class MapWidget extends StatefulWidget {
   final double? radius;
   final Position? currentPosition;
   final bool showRecenterControl;
+  final bool markerDraggable;
+  final EdgeInsets mapPadding;
 
   @override
   State<MapWidget> createState() => _MapWidgetState();
 }
 
 class _MapWidgetState extends State<MapWidget> {
-  late GoogleMapController _mapController;
-  late Debouncer _debouncer;
+  static String? _cachedDarkStyle;
+
+  GoogleMapController? _mapController;
   double _radius = 150;
-  double _currentZoom = 15;
+  double _zoom = 17.5;
   String? _mapStyle;
-  bool _cameraMoved = false;
+  bool? _isDark;
+  LatLng? _lastCameraTarget;
+  double? _lastZoomRadius;
 
   @override
   void initState() {
     super.initState();
-    _init();
-    _loadMapStyle();
-    _debouncer = Debouncer(duration: const Duration(milliseconds: 300));
+    _radius = (widget.radius ?? 150).clamp(50, 20000).toDouble();
+    _zoom = _zoomForRadius(_radius);
   }
 
-  void _init() {
-    final configuredRadius = widget.radius ?? 150;
-    _radius = configuredRadius < 100 ? 100 : configuredRadius;
-    _currentZoom = _calculateZoomLevel(_radius);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isDark =
+        widget.isDark || Theme.of(context).brightness == Brightness.dark;
+    if (_isDark != isDark) {
+      _isDark = isDark;
+      _applyStyle(isDark);
+    }
+  }
+
+  Future<void> _applyStyle(bool isDark) async {
+    if (!isDark) {
+      if (mounted) setState(() => _mapStyle = null);
+      return;
+    }
+    if (_cachedDarkStyle != null) {
+      if (mounted) setState(() => _mapStyle = _cachedDarkStyle);
+      return;
+    }
+    try {
+      final style = await rootBundle.loadString(kaDarkModeJson);
+      _cachedDarkStyle = style;
+      if (mounted && _isDark == true) setState(() => _mapStyle = style);
+    } catch (error) {
+      logHere('Failed to load dark map style: $error');
+    }
   }
 
   @override
   void didUpdateWidget(covariant MapWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final nextRadius = widget.radius;
-    if (nextRadius != null && nextRadius != oldWidget.radius) {
-      setState(() {
-        _radius = nextRadius < 100 ? 100 : nextRadius;
-        _currentZoom = _calculateZoomLevel(_radius);
-      });
+    final radius = widget.radius;
+    if (radius != null && radius != _lastZoomRadius) {
+      _radius = radius.clamp(50, 20000).toDouble();
+      _lastZoomRadius = radius;
+      _zoom = _zoomForRadius(_radius);
+      _animateTo(_mapController, widget.selectedLatLng ?? widget.initialPosition);
+    }
+
+    final selection = widget.selectedLatLng;
+    if (selection != null && selection != oldWidget.selectedLatLng) {
+      _zoom = _zoomForRadius(_radius);
+      _animateTo(_mapController, selection);
     }
   }
 
-  Future<void> _loadMapStyle() async {
-    if (widget.isDark) {
-      final style = await rootBundle.loadString(kaDarkModeJson);
-      if (mounted) {
-        setState(() => _mapStyle = style);
-      }
-    }
-  }
-
-  double _calculateZoomLevel(double radius) {
+  double _zoomForRadius(double radius) {
     if (radius <= 50) return 18.5;
     if (radius <= 100) return 18.0;
     if (radius <= 150) return 17.5;
@@ -104,55 +131,75 @@ class _MapWidgetState extends State<MapWidget> {
     return 9.0;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(child: _buildMap()),
-        if (widget.selectedLatLng != null) _buildRadiusSlider(),
-      ],
+  void _animateTo(GoogleMapController? controller, LatLng target) {
+    if (controller == null) return;
+    if (_lastCameraTarget != null &&
+        _lastCameraTarget!.latitude == target.latitude &&
+        _lastCameraTarget!.longitude == target.longitude) {
+      // Same target: only the zoom can change.
+      controller.animateCamera(CameraUpdate.zoomTo(_zoom));
+      return;
+    }
+    _lastCameraTarget = target;
+    controller.animateCamera(CameraUpdate.newLatLngZoom(target, _zoom));
+  }
+
+  void _recenter() {
+    final position = widget.currentPosition;
+    if (position == null) return;
+    _lastCameraTarget = LatLng(position.latitude, position.longitude);
+    _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(_lastCameraTarget!, _zoom),
     );
   }
 
-  Widget _buildMap() {
+  void _onTap(LatLng latLng) {
+    widget.onTap?.call(latLng);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final wake = context.wakeColors;
+
     return Stack(
       children: [
         GoogleMap(
           initialCameraPosition: CameraPosition(
-            target: widget.initialPosition,
-            zoom: _currentZoom,
+            target: widget.selectedLatLng ?? widget.initialPosition,
+            zoom: _zoom,
           ),
           myLocationEnabled: true,
           myLocationButtonEnabled: false,
-          markers: _buildMarkers(),
-          circles: _buildCircles(),
+          compassEnabled: false,
+          mapToolbarEnabled: false,
+          padding: widget.mapPadding,
+          markers: _buildMarkers(colors),
+          circles: _buildCircles(colors, wake),
           onMapCreated: (controller) {
             _mapController = controller;
             widget.onMapCreated(controller);
           },
-          onCameraMoveStarted: () {
-            if (!_cameraMoved) setState(() => _cameraMoved = true);
-          },
-          onTap: (latLng) {
-            widget.onTap?.call(latLng);
-            if (widget.selectedLatLng != null) {
-              _mapController.animateCamera(
-                CameraUpdate.newLatLngZoom(latLng, _currentZoom),
-              );
-            }
-          },
+          onTap: _onTap,
           style: _mapStyle,
         ),
         if (widget.showRecenterControl && widget.currentPosition != null)
           Positioned(
-            right: s12,
-            bottom: s12,
+            right: AppSpace.md,
+            bottom: AppSpace.md,
             child: SafeArea(
-              child: FloatingActionButton.small(
-                heroTag: 'map-recenter',
-                tooltip: 'Recenter on my location',
-                onPressed: _recenter,
-                child: const Icon(Icons.my_location),
+              top: false,
+              left: false,
+              child: Material(
+                elevation: 3,
+                color: colors.surfaceContainerHigh,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'Recenter on my location',
+                  onPressed: _recenter,
+                  icon: Icon(Icons.my_location_rounded, color: colors.primary),
+                ),
               ),
             ),
           ),
@@ -160,40 +207,35 @@ class _MapWidgetState extends State<MapWidget> {
     );
   }
 
-  void _recenter() {
-    final position = widget.currentPosition;
-    if (position == null) return;
-    setState(() => _cameraMoved = false);
-    _mapController.animateCamera(
-      CameraUpdate.newLatLngZoom(
-        LatLng(position.latitude, position.longitude),
-        _currentZoom,
-      ),
-    );
-  }
-
-  Set<Marker> _buildMarkers() {
-    if (widget.selectedLatLng == null) return {};
+  Set<Marker> _buildMarkers(ColorScheme colors) {
+    final selection = widget.selectedLatLng;
+    if (selection == null) return {};
     return {
       Marker(
         markerId: const MarkerId('selected'),
-        position: widget.selectedLatLng!,
-        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
+        position: selection,
+        draggable: widget.markerDraggable,
+        onDragEnd: _onTap,
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+          BitmapDescriptor.hueCyan,
+        ),
+        infoWindow: const InfoWindow(title: 'Destination'),
       ),
     };
   }
 
-  Set<Circle> _buildCircles() {
+  Set<Circle> _buildCircles(ColorScheme colors, WakeColors wake) {
     final circles = <Circle>{};
-    if (widget.selectedLatLng != null) {
+    final selection = widget.selectedLatLng;
+    if (selection != null) {
       circles.add(
         Circle(
-          circleId: const CircleId('selected'),
-          center: widget.selectedLatLng!,
+          circleId: const CircleId('arrival'),
+          center: selection,
           radius: _radius,
           strokeWidth: 2,
-          strokeColor: Colors.red,
-          fillColor: Colors.red.withValues(alpha: 0.2),
+          strokeColor: colors.primary,
+          fillColor: colors.primary.withValues(alpha: .14),
         ),
       );
     }
@@ -207,88 +249,11 @@ class _MapWidgetState extends State<MapWidget> {
           center: LatLng(position.latitude, position.longitude),
           radius: position.accuracy,
           strokeWidth: 1,
-          strokeColor: Colors.blue.withValues(alpha: .6),
-          fillColor: Colors.blue.withValues(alpha: .08),
+          strokeColor: wake.tracking.withValues(alpha: .55),
+          fillColor: wake.tracking.withValues(alpha: .10),
         ),
       );
     }
     return circles;
-  }
-
-  Widget _buildRadiusSlider() {
-    final theme = Theme.of(context);
-    return Consumer(
-      builder: (context, ref, child) {
-        final unitSystem = ref.watch(
-          settingsNotifierProvider.select((state) => state.preferredUnitSystem),
-        );
-        return _buildRadiusSliderContent(theme, unitSystem);
-      },
-    );
-  }
-
-  Widget _buildRadiusSliderContent(ThemeData theme, UnitSystem unitSystem) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: s15, vertical: s12),
-      child: Row(
-        children: [
-          Text(
-            'Radius',
-            style: TextStyle(
-              fontSize: s14,
-              fontWeight: FontWeight.bold,
-              fontFamily: kDefaultFont,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          horizontalSpaceMedium,
-          Expanded(
-            child: Semantics(
-              label: 'Alarm radius',
-              value: '${_radius.round()} metres',
-              child: Slider(
-                padding: EdgeInsets.zero,
-                value: _radius,
-                min: ksRadiusOptions.first.toDouble(),
-                max: ksRadiusOptions.last.toDouble(),
-                // divisions: ksRadiusOptions.length - 1,
-                onChanged: (newVal) {
-                  final snapped = ksRadiusOptions.reduce(
-                    (a, b) => (a - newVal).abs() < (b - newVal).abs() ? a : b,
-                  );
-
-                  setState(() {
-                    _radius = newVal;
-                  });
-
-                  _debouncer.run(() {
-                    logHere('Radius changed (debounced): $snapped');
-                    setState(() {
-                      _radius = snapped.toDouble();
-                      _currentZoom = _calculateZoomLevel(_radius);
-                      widget.onRadiusChanged?.call(_radius);
-                    });
-
-                    if (widget.selectedLatLng != null) {
-                      _mapController.animateCamera(
-                        CameraUpdate.newLatLngZoom(
-                          widget.selectedLatLng!,
-                          _currentZoom,
-                        ),
-                      );
-                    }
-                  });
-                },
-                label: _radius.round().toString(),
-                activeColor: theme.colorScheme.primary,
-                inactiveColor: theme.colorScheme.primary.withValues(alpha: 0.3),
-              ),
-            ),
-          ),
-          horizontalSpaceMedium,
-          Text(UnitConverter.formatDistanceForDisplay(_radius, unitSystem)),
-        ],
-      ),
-    );
   }
 }

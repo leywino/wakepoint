@@ -55,12 +55,40 @@ class LocationNotifier extends _$LocationNotifier {
     return true;
   }
 
+  /// Replaces a destination identified by its stable identity.
+  ///
+  /// Unlike [editLocation] this works for legacy records without a
+  /// `createdAt`, and cannot match the wrong record when timestamps collide.
+  Future<bool> editLocationByStableId(
+    String stableId,
+    LocationModel updatedLocation,
+  ) async {
+    final index = state.locations.indexWhere(
+      (location) => location.stableId == stableId,
+    );
+    if (index == -1) {
+      log(
+        'Attempted to edit location with unknown stableId: $stableId',
+        tag: 'LocationNotifier',
+      );
+      return false;
+    }
+    final locations = [...state.locations];
+    final existing = locations[index];
+    locations[index] = updatedLocation.copyWith(
+      createdAt: existing.createdAt,
+      id: updatedLocation.id ?? existing.id,
+    );
+    state = state.copyWith(locations: locations);
+    await _persist();
+    return true;
+  }
+
+  /// Renames by stable identity, keeping the original creation time and id.
   Future<void> renameLocation(LocationModel location, String name) async {
-    var index = location.createdAt == null
-        ? -1
-        : state.locations.indexWhere(
-            (item) => item.createdAt == location.createdAt,
-          );
+    var index = state.locations.indexWhere(
+      (item) => item.stableId == location.stableId,
+    );
     if (index == -1) {
       index = state.locations.indexWhere((item) => identical(item, location));
     }

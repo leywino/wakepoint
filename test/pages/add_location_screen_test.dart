@@ -18,6 +18,8 @@ void main() {
 
   tearDown(clearToastChannel);
 
+  final nameField = find.byKey(const Key('destination-name-field'));
+
   Future<ProviderContainer> pumpAddLocation(WidgetTester tester) async {
     final container = createTestContainer(
       locationRepository: locationRepository,
@@ -37,12 +39,38 @@ void main() {
     return container;
   }
 
-  testWidgets('renders the search field and save action', (tester) async {
+  testWidgets('renders the search field and destination panel', (
+    tester,
+  ) async {
     await pumpAddLocation(tester);
 
     expect(find.text(labelAddLocation), findsOneWidget);
     expect(find.text(hintEnterPlace), findsOneWidget);
     expect(find.text('Save destination'), findsOneWidget);
+    expect(nameField, findsOneWidget);
+    expect(find.text('Suggested'), findsOneWidget);
+  });
+
+  testWidgets('save is disabled when the destination name is empty', (
+    tester,
+  ) async {
+    await pumpAddLocation(tester);
+
+    await tester.enterText(nameField, '');
+    await tester.pump();
+
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Save destination'),
+    );
+    expect(button.onPressed, isNull);
+
+    await tester.enterText(nameField, 'Work');
+    await tester.pump();
+
+    final enabled = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Save destination'),
+    );
+    expect(enabled.onPressed, isNotNull);
   });
 
   testWidgets('saving a new destination adds it to saved locations', (
@@ -50,14 +78,9 @@ void main() {
   ) async {
     final container = await pumpAddLocation(tester);
 
-    await tester.tap(find.text('Save destination'));
+    await tester.enterText(nameField, 'Work');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-
-    expect(find.text(labelNameLocation), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField).last, 'Work');
-    await tester.tap(find.text(btnSave));
+    await tester.tap(find.text('Save destination'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -93,13 +116,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text(labelEditLocation), findsOneWidget);
+    expect(find.text('Save changes'), findsOneWidget);
 
-    await tester.tap(find.text('Save changes'));
+    await tester.enterText(nameField, 'Updated');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-
-    await tester.enterText(find.byType(TextField).last, 'Updated');
-    await tester.tap(find.text(btnSave));
+    await tester.tap(find.text('Save changes'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -108,6 +129,41 @@ void main() {
     expect(saved.createdAt, createdAt);
 
     // Allow the success toast timer to expire.
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('editing a legacy destination without createdAt works', (
+    tester,
+  ) async {
+    final existing = testLocation(name: 'Legacy', createdAt: null);
+    final container = createTestContainer(
+      locationRepository: FakeLocationRepository(locations: [existing]),
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: AddLocationScreen(
+            initialPosition: testPosition(),
+            locationToEdit: existing,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.enterText(nameField, 'Legacy renamed');
+    await tester.pump();
+    await tester.tap(find.text('Save changes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final saved = container.read(locationNotifierProvider).locations.single;
+    expect(saved.name, 'Legacy renamed');
+
     await tester.pump(const Duration(seconds: 2));
   });
 }
