@@ -205,6 +205,43 @@ void main() {
     expect(container.read(alarmNotifierProvider).destination?.name, 'Office');
   });
 
+  test('overlapping stop requests record trip history once', () async {
+    await selectDestination();
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.toggleTracking();
+
+    final first = notifier.stopTracking();
+    final second = notifier.stopTracking(recordCancellation: false);
+    await Future.wait([first, second]);
+
+    expect(container.read(tripNotifierProvider).history, hasLength(1));
+    expect(container.read(trackingNotifierProvider).isTracking, isFalse);
+  });
+
+  test('overlapping start requests register one geofence', () async {
+    await selectDestination();
+    final notifier = container.read(trackingNotifierProvider.notifier);
+
+    await Future.wait([notifier.toggleTracking(), notifier.toggleTracking()]);
+
+    expect(geofence.registerCount, 1);
+    expect(container.read(trackingNotifierProvider).isTracking, isTrue);
+  });
+
+  test('ignores arrival events from a different trip', () async {
+    await selectDestination();
+    await container.read(trackingNotifierProvider.notifier).toggleTracking();
+
+    geofence.emitArrival({
+      'type': 'arrival',
+      'tripId': 'another-trip',
+      'name': 'Office',
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(alarmNotifierProvider).isActive, isFalse);
+  });
+
   test('route recording is opt-in and accumulates breadcrumbs', () async {
     settingsRepository.state = const SettingsState(routeRecordingEnabled: true);
     await selectDestination();

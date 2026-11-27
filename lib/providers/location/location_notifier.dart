@@ -77,7 +77,9 @@ class LocationNotifier extends _$LocationNotifier {
     final existing = locations[index];
     locations[index] = updatedLocation.copyWith(
       createdAt: existing.createdAt,
-      id: updatedLocation.id ?? existing.id,
+      // Legacy records may not have an explicit id. Persist the matched
+      // identity so renaming or moving the pin can never change it later.
+      id: updatedLocation.id ?? existing.id ?? stableId,
     );
     state = state.copyWith(locations: locations);
     await _persist();

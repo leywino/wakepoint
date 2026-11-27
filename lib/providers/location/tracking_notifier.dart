@@ -42,6 +42,9 @@ class TrackingNotifier extends _$TrackingNotifier {
   double _recordedDistanceMeters = 0;
   DateTime? _lastRoutePersistAt;
   final Completer<void> _ready = Completer<void>();
+  Future<void>? _stopOperation;
+  bool _toggleInFlight = false;
+  String? _restoringTripId;
 
   /// Completes after notification setup and persisted-trip restoration finish.
   /// Deep links arriving during a cold start wait for this so a stop action is
@@ -63,7 +66,7 @@ class TrackingNotifier extends _$TrackingNotifier {
     // cleared), the trip can no longer be monitored.
     ref.listen<LocationState>(locationNotifierProvider, (previous, next) {
       if (state.isTracking && next.selectedLocation == null) {
-        stopTracking();
+        unawaited(stopTracking());
       }
     });
 
@@ -143,6 +146,7 @@ class TrackingNotifier extends _$TrackingNotifier {
         }
       } else {
         final target = locations[index];
+        _restoringTripId = target.stableId;
         ref.read(locationNotifierProvider.notifier).setSelectedLocation(index);
         try {
           await _registerGeofence(target);
@@ -176,6 +180,7 @@ class TrackingNotifier extends _$TrackingNotifier {
     try {
       final pendingEvent = await _geofence.consumePendingEvent();
       if (pendingEvent != null) await _handleGeofenceEvent(pendingEvent);
+      _restoringTripId = null;
     } catch (error, stackTrace) {
       ErrorHandler.report(
         error,
@@ -184,11 +189,20 @@ class TrackingNotifier extends _$TrackingNotifier {
       );
     }
 
+    _restoringTripId = null;
     _onAlarmNotificationTap();
     await _syncPresence();
   }
 
   Future<void> toggleTracking() async {
+    // A start or stop is a single state transition. Concurrent taps, deep
+    // links and notification actions must not race the geofence registration.
+    if (_toggleInFlight) return;
+    final pendingStop = _stopOperation;
+    if (pendingStop != null) {
+      await pendingStop;
+      return;
+    }
     if (state.isTracking) {
       await stopTracking();
       return;
@@ -197,27 +211,35 @@ class TrackingNotifier extends _$TrackingNotifier {
     final selected = ref.read(locationNotifierProvider).selectedLocation;
     if (selected == null) return;
 
-    state = state.copyWith(isInitializing: true, errorMessage: null);
-    final started = await _startTracking(selected);
-    if (!started) {
-      state = state.copyWith(isInitializing: false, isTracking: false);
-      return;
-    }
+    _toggleInFlight = true;
+    try {
+      state = state.copyWith(isInitializing: true, errorMessage: null);
+      final started = await _startTracking(selected);
+      if (!ref.mounted) return;
+      if (!started) {
+        state = state.copyWith(isInitializing: false, isTracking: false);
+        return;
+      }
 
-    final tripId = _tripIdFor(selected);
-    await _locationRepository.saveActiveTripId(tripId);
-    ref.read(tripNotifierProvider.notifier).startTrip(selected);
-    if (ref.read(settingsNotifierProvider).enablePersistentNotification) {
-      await _safeShowTrackingNotification(selected);
-    }
+      final tripId = _tripIdFor(selected);
+      await _locationRepository.saveActiveTripId(tripId);
+      if (!ref.mounted) return;
+      ref.read(tripNotifierProvider.notifier).startTrip(selected);
+      if (ref.read(settingsNotifierProvider).enablePersistentNotification) {
+        await _safeShowTrackingNotification(selected);
+      }
+      if (!ref.mounted) return;
 
-    state = TrackingState(
-      isTracking: true,
-      activeTripId: tripId,
-      lastKnownPosition: state.lastKnownPosition,
-    );
-    _startRouteRecording();
-    await _syncPresence();
+      state = TrackingState(
+        isTracking: true,
+        activeTripId: tripId,
+        lastKnownPosition: state.lastKnownPosition,
+      );
+      _startRouteRecording();
+      await _syncPresence();
+    } finally {
+      _toggleInFlight = false;
+    }
   }
 
   Future<bool> _startTracking(LocationModel target) async {
@@ -285,7 +307,19 @@ class TrackingNotifier extends _$TrackingNotifier {
     }
   }
 
-  Future<void> stopTracking({bool recordCancellation = true}) async {
+  /// Stops the active trip. Idempotent: overlapping callers share one cleanup
+  /// operation, so trip history can never be completed twice.
+  Future<void> stopTracking({bool recordCancellation = true}) {
+    final existing = _stopOperation;
+    if (existing != null) return existing;
+    final operation = _stopTracking(recordCancellation: recordCancellation);
+    _stopOperation = operation;
+    return operation.whenComplete(() {
+      if (identical(_stopOperation, operation)) _stopOperation = null;
+    });
+  }
+
+  Future<void> _stopTracking({required bool recordCancellation}) async {
     final wasTracking = state.isTracking;
     final alarmWasActive = ref.read(alarmNotifierProvider).isActive;
     final route = _routePoints.length > 1
@@ -575,10 +609,15 @@ class TrackingNotifier extends _$TrackingNotifier {
       return;
     }
 
-    final activeTripId = state.activeTripId;
-    if (activeTripId != null &&
-        event.tripId != null &&
-        event.tripId != activeTripId) {
+    final activeTripId = state.activeTripId ?? _restoringTripId;
+    if (activeTripId == null) {
+      log(
+        'Ignoring geofence event without an active destination.',
+        tag: 'TrackingNotifier',
+      );
+      return;
+    }
+    if (event.tripId != null && event.tripId != activeTripId) {
       log(
         'Ignoring geofence event for ${event.tripId}; active trip is '
         '$activeTripId.',

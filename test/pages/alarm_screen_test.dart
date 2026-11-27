@@ -69,6 +69,45 @@ void main() {
     expect(find.text('Office'), findsOneWidget);
   });
 
+  testWidgets('shows the snooze count after a snooze', (tester) async {
+    final container = await pumpAlarm(tester, trigger: true);
+    await container
+        .read(alarmNotifierProvider.notifier)
+        .snooze(const Duration(minutes: 5));
+    await tester.pump();
+
+    expect(find.text('Snoozed once'), findsOneWidget);
+  });
+
+  testWidgets('respects reduced motion without an endless pulse', (
+    tester,
+  ) async {
+    final container = createTestContainer(
+      alarmService: alarmService,
+      notificationService: notificationService,
+      geofenceRepository: geofenceRepository,
+    );
+    addTearDown(container.dispose);
+    container
+        .read(alarmNotifierProvider.notifier)
+        .trigger(testLocation(name: 'Office'));
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: AlarmScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+    expect(find.text(msgWakeUpNearStop), findsOneWidget);
+  });
+
   testWidgets('stop button dismisses the alarm', (tester) async {
     final container = await pumpAlarm(tester, trigger: true);
 

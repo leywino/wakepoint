@@ -132,6 +132,71 @@ void main() {
     expect(container.read(locationNotifierProvider).selectedIndex, isNull);
   });
 
+  test(
+    'editLocationByStableId updates a legacy record without createdAt',
+    () async {
+      final legacy = LocationModel(
+        name: 'Legacy',
+        latitude: 1,
+        longitude: 2,
+        isEnabled: true,
+        radius: 150,
+      );
+      repository.locations = [legacy];
+      final notifier = container.read(locationNotifierProvider.notifier);
+
+      final result = await notifier.editLocationByStableId(
+        legacy.stableId,
+        legacy.copyWith(name: 'Legacy renamed', latitude: 9, longitude: 8),
+      );
+
+      final saved = container.read(locationNotifierProvider).locations.single;
+      expect(result, isTrue);
+      expect(saved.name, 'Legacy renamed');
+      expect(saved.createdAt, isNull);
+      expect(saved.stableId, legacy.stableId);
+    },
+  );
+
+  test(
+    'editLocationByStableId targets the right duplicate timestamp',
+    () async {
+      final createdAt = DateTime(2025, 5, 5);
+      final first = testLocation(name: 'First', createdAt: createdAt);
+      final second = testLocation(
+        name: 'Second',
+        latitude: 10,
+        longitude: 11,
+        createdAt: createdAt,
+      );
+      repository.locations = [first, second];
+      final notifier = container.read(locationNotifierProvider.notifier);
+
+      await notifier.editLocationByStableId(
+        second.stableId,
+        second.copyWith(name: 'Second renamed'),
+      );
+
+      final locations = container.read(locationNotifierProvider).locations;
+      expect(locations.map((l) => l.name), ['First', 'Second renamed']);
+    },
+  );
+
+  test('removeByStableId removes only the matching record', () async {
+    final first = testLocation(name: 'A', createdAt: DateTime(2025, 1, 1));
+    final second = testLocation(name: 'B', createdAt: DateTime(2025, 1, 2));
+    repository.locations = [first, second];
+    final notifier = container.read(locationNotifierProvider.notifier);
+    notifier.setSelectedLocation(1);
+
+    await notifier.removeByStableId(second.stableId);
+
+    final state = container.read(locationNotifierProvider);
+    expect(state.locations.map((l) => l.name), ['A']);
+    expect(state.selectedIndex, isNull);
+    expect(repository.locations.map((l) => l.name), ['A']);
+  });
+
   test('setSelectedLocation ignores out-of-range indexes', () async {
     final notifier = container.read(locationNotifierProvider.notifier);
     await notifier.addLocation(testLocation());
