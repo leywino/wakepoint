@@ -40,24 +40,27 @@ PlacesService serviceWith(StubAdapter adapter) {
 void main() {
   const apiKey = 'test-key';
 
-  test('403 from Google Places returns no results instead of throwing', () async {
-    final adapter = StubAdapter(
-      statusCode: 403,
-      body: jsonEncode({
-        'error': {'code': 403, 'message': 'API key not valid.'},
-      }),
-    );
-    final service = serviceWith(adapter);
+  test(
+    '403 from Google Places returns no results instead of throwing',
+    () async {
+      final adapter = StubAdapter(
+        statusCode: 403,
+        body: jsonEncode({
+          'error': {'code': 403, 'message': 'API key not valid.'},
+        }),
+      );
+      final service = serviceWith(adapter);
 
-    final places = await service.fetchGooglePlaces(
-      apiKey: apiKey,
-      query: 'cafe',
-    );
+      final places = await service.fetchGooglePlaces(
+        apiKey: apiKey,
+        query: 'cafe',
+      );
 
-    expect(places, isEmpty);
-    expect(adapter.requests, hasLength(1));
-    expect(adapter.requests.single.headers['X-Goog-Api-Key'], apiKey);
-  });
+      expect(places, isEmpty);
+      expect(adapter.requests, hasLength(1));
+      expect(adapter.requests.single.headers['X-Goog-Api-Key'], apiKey);
+    },
+  );
 
   test('does not call Google Places without an API key', () async {
     final adapter = StubAdapter(statusCode: 200);

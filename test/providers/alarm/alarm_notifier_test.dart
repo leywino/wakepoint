@@ -29,9 +29,9 @@ void main() {
         .read(tripNotifierProvider.notifier)
         .startTrip(testLocation(name: 'Office'));
 
-    container.read(alarmNotifierProvider.notifier).trigger(
-      testLocation(name: 'Office'),
-    );
+    container
+        .read(alarmNotifierProvider.notifier)
+        .trigger(testLocation(name: 'Office'));
 
     final alarm = container.read(alarmNotifierProvider);
     expect(alarm.isActive, isTrue);

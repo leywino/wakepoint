@@ -39,9 +39,7 @@ void main() {
     return container;
   }
 
-  testWidgets('renders the search field and destination panel', (
-    tester,
-  ) async {
+  testWidgets('renders the search field and destination panel', (tester) async {
     await pumpAddLocation(tester);
 
     expect(find.text(labelAddLocation), findsOneWidget);
@@ -91,6 +89,37 @@ void main() {
 
     // Allow the success toast timer to expire.
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('transport changes update suggestions until radius is custom', (
+    tester,
+  ) async {
+    await pumpAddLocation(tester);
+
+    final initialSlider = tester.widget<Slider>(find.byType(Slider)).value;
+    await tester.tap(find.text('Walking'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Suggested'), findsOneWidget);
+    final walkingSlider = tester.widget<Slider>(find.byType(Slider)).value;
+    expect(walkingSlider, isNot(initialSlider));
+
+    await tester.ensureVisible(find.byType(Slider));
+    await tester.pump();
+    final sliderRect = tester.getRect(find.byType(Slider));
+    await tester.tapAt(
+      Offset(sliderRect.left + sliderRect.width * .6, sliderRect.center.dy),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Custom'), findsOneWidget);
+    final customRadius = tester.widget<Slider>(find.byType(Slider)).value;
+
+    await tester.tap(find.text('Train'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Custom'), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider)).value, customRadius);
   });
 
   testWidgets('editing keeps the original creation time', (tester) async {

@@ -1,6 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
+import 'package:wakepoint/design/app_theme.dart';
 import 'package:wakepoint/pages/home_screen.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 
@@ -134,6 +136,33 @@ void main() {
     await pumpHome(tester);
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('renders with the dark theme', (tester) async {
+    locationRepository = FakeLocationRepository(
+      locations: [testLocation(name: 'Office')],
+    );
+    final container = createTestContainer(
+      locationRepository: locationRepository,
+      geofenceRepository: geofenceRepository,
+      notificationService: notificationService,
+      locationService: locationService,
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: WakeTheme.dark(), home: const HomeScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Office'), findsOneWidget);
+    expect(find.text('Your destinations'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('starting and stopping a trip updates the overview', (
