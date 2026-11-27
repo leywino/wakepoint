@@ -109,15 +109,26 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
 
   Future<void> _handlePlacePrediction(String query) async {
     _cancelToken?.cancel();
-    _cancelToken = CancelToken();
+    final token = CancelToken();
+    _cancelToken = token;
 
-    final places = await widget.searchProvider.search(
-      apiKey: widget.apiKey,
-      query: query,
-      lat: widget.latitude,
-      lng: widget.longitude,
-      cancelToken: _cancelToken,
-    );
+    List<Place> places;
+    try {
+      places = await widget.searchProvider.search(
+        apiKey: widget.apiKey,
+        query: query,
+        lat: widget.latitude,
+        lng: widget.longitude,
+        cancelToken: token,
+      );
+    } catch (e) {
+      // Search failures are not fatal: log and show no suggestions.
+      logHere('Place search failed: $e');
+      places = const [];
+    }
+
+    // A newer keystroke (or dispose) superseded this request.
+    if (!mounted || _cancelToken != token) return;
 
     if (places.isNotEmpty) {
       _places = places;
@@ -130,6 +141,8 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
   }
 
   Future<void> _onSearchChanged(String query) async {
+    if (!mounted) return;
+
     if (query.isEmpty) {
       _removeOverlay();
       setState(() => _isLoading = false);
@@ -138,13 +151,12 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
 
     setState(() => _isLoading = true);
 
-    if (_handleLatLngInput(query) || _handlePlusCodeInput(query)) {
-      setState(() => _isLoading = false);
-      return;
+    try {
+      if (_handleLatLngInput(query) || _handlePlusCodeInput(query)) return;
+      await _handlePlacePrediction(query);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
-
-    await _handlePlacePrediction(query);
-    setState(() => _isLoading = false);
   }
 
   // OVERLAY

@@ -128,6 +128,21 @@ void main() {
     expect(parsed.warnings, hasLength(2));
   });
 
+  test('rejects backups larger than the import limit', () {
+    final oversized = List.filled(kMaxImportCharacters + 1, 'a').join();
+
+    expect(
+      () => service.parseImport(oversized),
+      throwsA(
+        isA<DataTransferException>().having(
+          (error) => error.message,
+          'message',
+          contains('too large'),
+        ),
+      ),
+    );
+  });
+
   test('GPX export returns null without routes and escapes names', () {
     final withoutRoute = trip('t').copyWith(route: const []);
     expect(service.exportGpx([withoutRoute]), isNull);

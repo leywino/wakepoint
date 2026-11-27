@@ -78,6 +78,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    await tester.scrollUntilVisible(
+      find.textContaining('Stop the active trip before importing'),
+      200,
+    );
+
     expect(
       find.textContaining('Stop the active trip before importing'),
       findsOneWidget,

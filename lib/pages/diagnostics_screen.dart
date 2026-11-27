@@ -17,8 +17,6 @@ import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
 import 'package:wakepoint/utils/logger.dart';
 
-const String kAppVersion = '0.7.1';
-
 class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({super.key});
 
@@ -69,8 +67,12 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
           _row('Onboarding complete', '${settings.onboardingCompleted}'),
           _section('Tracking'),
           _row('Tracking', '${tracking.isTracking}'),
-          _row('Active destination id', tracking.activeTripId ?? 'none'),
-          _row('Active trip id', trips.activeTrip?.id ?? 'none'),
+          // Internal identifiers are only useful while debugging; keep them
+          // out of shipped builds.
+          if (kDebugMode) ...[
+            _row('Active destination id', tracking.activeTripId ?? 'none'),
+            _row('Active trip id', trips.activeTrip?.id ?? 'none'),
+          ],
           _row('Approaching', '${tracking.isApproaching}'),
           _row('Last event', tracking.lastEventAt?.toIso8601String() ?? 'none'),
           _row('Saved destinations', '${locations.length}'),
@@ -185,6 +187,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       'tracking: ${ref.read(trackingNotifierProvider).isTracking}',
       'locations: $locationCount',
       'trips: $tripCount',
+      if (kDebugMode)
+        'activeTripId: ${ref.read(trackingNotifierProvider).activeTripId}',
       'geofenceSupported: ${_capability?.supported}',
       'fullScreenIntent: ${_capability?.fullScreenIntentSupported}',
       'settings: $settings',

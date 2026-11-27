@@ -244,11 +244,16 @@ class FakeLocationService extends LocationService {
     Position? position,
     this.backgroundPermission = true,
     this.permission = LocationPermission.always,
+    this.positionError,
   }) : position = position ?? testPosition();
 
   Position position;
   bool backgroundPermission;
   LocationPermission permission;
+
+  /// When set, [getCurrentPosition] throws it so tests can exercise the
+  /// no-location-fix path.
+  Object? positionError;
   LocationAccuracy? lastRequestedAccuracy;
   final StreamController<Position> _positions =
       StreamController<Position>.broadcast();
@@ -264,6 +269,7 @@ class FakeLocationService extends LocationService {
     LocationAccuracy desiredAccuracy = LocationAccuracy.best,
   }) async {
     lastRequestedAccuracy = desiredAccuracy;
+    if (positionError != null) throw positionError!;
     return position;
   }
 

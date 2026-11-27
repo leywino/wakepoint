@@ -4,6 +4,10 @@ export 'constant_assets.dart';
 export 'constant_sizes.dart';
 export 'constant_strings.dart';
 
+/// Keep in sync with the `version` field in pubspec.yaml (the release
+/// workflow reads that field).
+const String kAppVersion = '0.7.1';
+
 const String kDefaultFont = 'Poppins';
 const String googlePlacesApiKey = String.fromEnvironment(
   'GOOGLE_PLACES_API_KEY',

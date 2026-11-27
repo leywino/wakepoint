@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/pages/home_screen.dart';
+import 'package:wakepoint/utils/exceptions.dart';
 
 import '../helpers/fakes.dart';
 import '../helpers/widget_harness.dart';
@@ -94,6 +95,45 @@ void main() {
     await tester.pump();
 
     expect(find.text('Start trip'), findsOneWidget);
+  });
+
+  testWidgets('offers a retry when the initial location fix fails', (
+    tester,
+  ) async {
+    locationService = FakeLocationService(
+      positionError: const LocationUnavailableException('no gps'),
+    );
+
+    await pumpHome(tester);
+
+    expect(
+      find.textContaining('We could not get your location'),
+      findsOneWidget,
+    );
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byTooltip('Retry location'), findsOneWidget);
+
+    locationService.positionError = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Expire the retry toast timer before the test ends.
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.textContaining('We could not get your location'), findsNothing);
+    expect(find.byTooltip('Add destination'), findsOneWidget);
+  });
+
+  testWidgets('renders saved destinations at large text scale', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    locationRepository = FakeLocationRepository(
+      locations: [testLocation(name: 'Office')],
+    );
+
+    await pumpHome(tester);
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('starting and stopping a trip updates the overview', (

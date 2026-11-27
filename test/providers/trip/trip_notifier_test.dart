@@ -84,6 +84,35 @@ void main() {
     expect(container.read(tripNotifierProvider).history.single.id, 'a');
   });
 
+  test('route breadcrumbs are capped to the most recent points', () async {
+    final notifier = container.read(tripNotifierProvider.notifier);
+    notifier.startTrip(testLocation(name: 'Office'));
+
+    final route = List.generate(
+      kMaxRoutePointsPerTrip + 5,
+      (index) => TripPoint(
+        latitude: 1,
+        longitude: 2,
+        recordedAt: DateTime(2026, 1, 1).add(Duration(seconds: index)),
+      ),
+    );
+
+    await notifier.updateActiveRoute(route: route, distanceMeters: 100);
+
+    final stored = container.read(tripNotifierProvider).activeTrip!.route;
+    expect(stored, hasLength(kMaxRoutePointsPerTrip));
+    expect(stored.first.recordedAt, route[5].recordedAt);
+
+    await notifier.completeActiveTrip(route: route);
+
+    final historyRoute = container
+        .read(tripNotifierProvider)
+        .history
+        .single
+        .route;
+    expect(historyRoute, hasLength(kMaxRoutePointsPerTrip));
+  });
+
   test('clearHistory empties history', () async {
     final notifier = container.read(tripNotifierProvider.notifier);
     await notifier.addTrip(tripFixture(id: 'a'));

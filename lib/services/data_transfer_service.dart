@@ -10,6 +10,16 @@ import 'package:wakepoint/utils/exceptions.dart';
 /// schema: backups are user-facing and must be stable.
 const int kWakePointExportSchemaVersion = 1;
 
+/// Refuse absurdly large backups before decoding them.
+///
+/// Import decodes the whole file into memory, so an attacker-supplied or
+/// accidentally huge file should fail fast with a clear message instead of
+/// exhausting memory.
+const int kMaxImportCharacters = 20 * 1024 * 1024;
+
+/// Same limit expressed in bytes, for callers that read the file first.
+const int kMaxImportBytes = kMaxImportCharacters;
+
 class WakePointExport {
   const WakePointExport({
     required this.exportedAt,
@@ -112,6 +122,12 @@ class DataTransferService {
   }
 
   ParsedImport parseImport(String source) {
+    if (source.length > kMaxImportCharacters) {
+      throw const DataTransferException(
+        'This backup is too large to import.',
+        details: ['The file is larger than 20 MB. Select a smaller backup.'],
+      );
+    }
     Object? decoded;
     try {
       decoded = jsonDecode(source);

@@ -32,6 +32,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
   bool _isSelectionMode = false;
   bool _alarmRouteOpen = false;
+  bool _isFetchingPosition = false;
+  String? _locationError;
   final Set<int> _selectedItems = {};
   Position? _initialPosition;
   DeepLinkService? _deepLinks;
@@ -284,22 +286,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Future<void> _fetchInitialPosition() async {
-    Fluttertoast.showToast(
-      msg: msgFetchingLocation,
-      toastLength: Toast.LENGTH_SHORT,
-    );
+  /// Fetches the current position so a destination can be added or edited.
+  ///
+  /// A failure leaves the screen usable: it records a visible error instead of
+  /// silently disabling the add/edit actions forever, and [announce] is only
+  /// used for user-initiated retries so a normal launch stays quiet.
+  Future<void> _fetchInitialPosition({bool announce = false}) async {
+    if (_isFetchingPosition) return;
+
+    if (announce) {
+      Fluttertoast.showToast(
+        msg: msgFetchingLocation,
+        toastLength: Toast.LENGTH_SHORT,
+      );
+    }
+    if (mounted) {
+      setState(() {
+        _isFetchingPosition = true;
+        _locationError = null;
+      });
+    }
 
     try {
       final position = await ref
           .read(locationServiceProvider)
           .getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
-      if (mounted) {
-        setState(() => _initialPosition = position);
-      }
+      if (!mounted) return;
+      setState(() {
+        _initialPosition = position;
+        _isFetchingPosition = false;
+      });
     } catch (error, stackTrace) {
-      _initialPosition = null;
       ErrorHandler.report(error, stackTrace: stackTrace, tag: 'HomeScreen');
+      if (!mounted) return;
+      setState(() {
+        _initialPosition = null;
+        _isFetchingPosition = false;
+        _locationError =
+            'We could not get your location. Turn on location services, '
+            'then try again.';
+      });
     }
   }
 
@@ -453,6 +479,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_locationError != null) _buildLocationErrorBanner(),
         _buildOverview(locationState, trackingState),
         Padding(
           padding: const EdgeInsets.fromLTRB(s20, s24, s20, s12),
@@ -620,8 +647,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   Widget _buildNoAlarmsMessage() {
+    // Scrollable so a short screen (or a large text scale) can never overflow
+    // when a location error banner is also present.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(s32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -673,44 +702,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           final isSelected = _selectedItems.contains(index);
           final isActive = locationState.selectedIndex == index;
 
-          return GestureDetector(
-            onLongPress: () {
-              if (trackingState.isTracking) {
-                Fluttertoast.showToast(msg: msgStopTrackingFirst);
-                return;
-              }
-              _toggleSelectionMode(index);
-            },
-            onTap: () {
-              if (trackingState.isTracking) return;
-              if (_isSelectionMode) {
+          // GestureDetector alone is not announced as actionable by screen
+          // readers, so expose the row as a selectable button.
+          return Semantics(
+            button: true,
+            selected: isActive,
+            child: GestureDetector(
+              onLongPress: () {
+                if (trackingState.isTracking) {
+                  Fluttertoast.showToast(msg: msgStopTrackingFirst);
+                  return;
+                }
                 _toggleSelectionMode(index);
-              } else {
-                ref
-                    .read(locationNotifierProvider.notifier)
-                    .setSelectedLocation(index);
-              }
-            },
-            child: Card(
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(
-                  color: isActive
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.outlineVariant,
+              },
+              onTap: () {
+                if (trackingState.isTracking) return;
+                if (_isSelectionMode) {
+                  _toggleSelectionMode(index);
+                } else {
+                  ref
+                      .read(locationNotifierProvider.notifier)
+                      .setSelectedLocation(index);
+                }
+              },
+              child: Card(
+                elevation: 0,
+                margin: const EdgeInsets.only(bottom: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(
+                    color: isActive
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
-              ),
-              color: isSelected || isActive
-                  ? Theme.of(context).colorScheme.primary.withValues(alpha: .07)
-                  : Theme.of(context).colorScheme.surface,
-              child: _buildLocationListItem(
-                location,
-                isActive,
-                trackingState,
-                settings,
-                index,
+                color: isSelected || isActive
+                    ? Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: .07)
+                    : Theme.of(context).colorScheme.surface,
+                child: _buildLocationListItem(
+                  location,
+                  isActive,
+                  trackingState,
+                  settings,
+                  index,
+                ),
               ),
             ),
           );
@@ -826,11 +863,64 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   FloatingActionButton _buildFloatingActionButton() {
+    if (_initialPosition != null) {
+      return FloatingActionButton(
+        tooltip: 'Add destination',
+        onPressed: _navigateToLocationScreen,
+        child: const Icon(Icons.add_location_alt, size: s28),
+      );
+    }
+    if (_isFetchingPosition) {
+      return const FloatingActionButton(
+        tooltip: 'Getting your location',
+        onPressed: null,
+        child: CircularProgressIndicator(),
+      );
+    }
     return FloatingActionButton(
-      onPressed: _initialPosition != null ? _navigateToLocationScreen : null,
-      child: _initialPosition != null
-          ? const Icon(Icons.add_location_alt, size: s28)
-          : const CircularProgressIndicator(),
+      tooltip: 'Retry location',
+      onPressed: () => _fetchInitialPosition(announce: true),
+      child: const Icon(Icons.location_searching),
+    );
+  }
+
+  Widget _buildLocationErrorBanner() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(s20, s12, s20, 0),
+      child: Card(
+        elevation: 0,
+        color: scheme.errorContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(s16, s12, s8, s12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.location_off_outlined,
+                color: scheme.onErrorContainer,
+              ),
+              const SizedBox(width: s12),
+              Expanded(
+                child: Text(
+                  _locationError!,
+                  style: TextStyle(color: scheme.onErrorContainer, fontSize: 13),
+                ),
+              ),
+              const SizedBox(width: s8),
+              TextButton(
+                onPressed: _isFetchingPosition
+                    ? null
+                    : () => _fetchInitialPosition(announce: true),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

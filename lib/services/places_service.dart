@@ -10,7 +10,9 @@ const String _logTag = 'PlacesService';
 void logHere(String message) => log(message, tag: _logTag);
 
 class PlacesService {
-  final Dio _dio = Dio();
+  PlacesService({Dio? dio}) : _dio = dio ?? Dio();
+
+  final Dio _dio;
 
   // LOW-LEVEL (optional): raw Ola response
   Future<Predictions?> fetchOlaRaw({
@@ -61,6 +63,11 @@ class PlacesService {
     return predictions!.predictions!.map(OlaPlace.fromPrediction).toList();
   }
 
+  /// Returns the search results, or an empty list when the lookup fails.
+  ///
+  /// Place search is a convenience: a rejected key, exhausted quota or lost
+  /// network must never crash the search field, so failures are logged with
+  /// an actionable hint and treated as "no results".
   Future<List<GooglePlace>> fetchGooglePlaces({
     required String apiKey,
     required String query,
@@ -68,32 +75,75 @@ class PlacesService {
     double? lng,
     CancelToken? cancelToken,
   }) async {
-    log(apiKey);
-    final response = await _dio.post(
-      googlePlacesSearchEndpoint,
-      options: Options(
-        headers: {
-          'X-Goog-Api-Key': apiKey,
-          'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.rating',
-        },
-      ),
-      data: {
-        'textQuery': query,
-        if (lat != null && lng != null)
-          'locationBias': {
-            'circle': {
-              'center': {'latitude': lat, 'longitude': lng},
-              'radius': 5000,
-            },
+    if (apiKey.trim().isEmpty) {
+      logHere(
+        'No Google Places API key configured, skipping place lookup. '
+        'Build with --dart-define=GOOGLE_PLACES_API_KEY=<key>.',
+      );
+      return [];
+    }
+
+    try {
+      final response = await _dio.post(
+        googlePlacesSearchEndpoint,
+        options: Options(
+          headers: {
+            'X-Goog-Api-Key': apiKey,
+            'X-Goog-FieldMask':
+                'places.displayName,places.formattedAddress,'
+                    'places.location,places.rating',
           },
-      },
-      cancelToken: cancelToken,
-    );
+        ),
+        data: {
+          'textQuery': query,
+          if (lat != null && lng != null)
+            'locationBias': {
+              'circle': {
+                'center': {'latitude': lat, 'longitude': lng},
+                'radius': 5000,
+              },
+            },
+        },
+        cancelToken: cancelToken,
+      );
 
-    log(response.toString());
+      final parsed = GooglePlacesResponse.fromJson(
+        response.data as Map<String, dynamic>,
+      );
 
-    final parsed = GooglePlacesResponse.fromJson(response.data);
+      return parsed.places?.map((dto) => GooglePlace(dto)).toList() ?? [];
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) {
+        logHere('Google place lookup cancelled');
+        return [];
+      }
+      logHere(_describeGooglePlacesError(e));
+      return [];
+    } catch (e) {
+      logHere('Unexpected error fetching Google places: $e');
+      return [];
+    }
+  }
 
-    return parsed.places?.map((dto) => GooglePlace(dto)).toList() ?? [];
+  String _describeGooglePlacesError(DioException e) {
+    final status = e.response?.statusCode;
+    final details = e.response?.data;
+
+    switch (status) {
+      case 400:
+        return 'Google Places rejected the request (400). Check the '
+            'X-Goog-FieldMask and the request body. Details: $details';
+      case 401:
+      case 403:
+        return 'Google Places rejected the API key ($status). Enable the '
+            '"Places API (New)" for this key, remove API restrictions that '
+            'block mobile/web calls, check billing, and make sure the key is '
+            'passed at build time. Details: $details';
+      case 429:
+        return 'Google Places quota exceeded (429). Details: $details';
+      default:
+        return 'Google Places request failed '
+            '(${status ?? e.type.name}): ${e.message ?? details}';
+    }
   }
 }

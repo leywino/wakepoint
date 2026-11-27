@@ -44,6 +44,37 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
             'and trip history. Nothing is uploaded to a server.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
+          const SizedBox(height: s12),
+          Card(
+            elevation: 0,
+            color: Theme.of(context).colorScheme.tertiaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(s12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_open_outlined,
+                    color: Theme.of(context).colorScheme.onTertiaryContainer,
+                  ),
+                  const SizedBox(width: s12),
+                  Expanded(
+                    child: Text(
+                      'Backups are not encrypted. They contain your saved '
+                      'locations, trip history and (if enabled) recorded '
+                      'routes. Treat them like location history and share '
+                      'only with people you trust.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onTertiaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: s16),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -203,6 +234,18 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
       );
       if (picked.isEmpty) return;
       final bytes = await picked.first.readAsBytes();
+      // Check the size before decoding so an oversized file cannot exhaust
+      // memory on the way in.
+      if (bytes.length > kMaxImportBytes) {
+        if (!mounted) return;
+        await _showDetails(
+          'Import failed',
+          const [
+            'The selected file is larger than 20 MB. Choose a smaller backup.',
+          ],
+        );
+        return;
+      }
       final source = utf8.decode(bytes);
       final parsed = _transfer.parseImport(source);
       if (!mounted) return;

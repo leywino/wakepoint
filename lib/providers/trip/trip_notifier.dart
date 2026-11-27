@@ -11,6 +11,18 @@ part 'trip_notifier.g.dart';
 
 const int kMaxTripHistory = 200;
 
+/// Hard ceiling on breadcrumbs stored per trip.
+///
+/// Route points are persisted as JSON, so an unbounded route for a long trip
+/// would grow the stored history without limit. The most recent points are
+/// kept; the recorded distance is calculated independently and is unaffected.
+const int kMaxRoutePointsPerTrip = 2000;
+
+List<TripPoint> _boundedRoute(List<TripPoint> route) =>
+    route.length <= kMaxRoutePointsPerTrip
+    ? route
+    : route.sublist(route.length - kMaxRoutePointsPerTrip);
+
 @freezed
 abstract class TripState with _$TripState {
   const TripState._();
@@ -89,7 +101,7 @@ class TripNotifier extends _$TripNotifier {
       alarmTriggered: resolvedStatus == TripStatus.alarmTriggered,
       status: resolvedStatus,
       distanceMeters: distanceMeters,
-      route: route,
+      route: route == null ? null : _boundedRoute(route),
     );
     final history = [
       completed,
@@ -121,7 +133,7 @@ class TripNotifier extends _$TripNotifier {
     if (active == null || !active.isActive) return;
     state = state.copyWith(
       activeTrip: active.copyWith(
-        route: List.unmodifiable(route),
+        route: List.unmodifiable(_boundedRoute(route)),
         distanceMeters: distanceMeters,
       ),
     );
@@ -143,7 +155,8 @@ class TripNotifier extends _$TripNotifier {
   Future<void> addTrip(TripModel trip) async {
     // Idempotent import path: a trip id already in history is skipped.
     if (state.tripById(trip.id) != null) return;
-    final history = [trip, ...state.history].take(kMaxTripHistory).toList();
+    final bounded = trip.copyWith(route: _boundedRoute(trip.route));
+    final history = [bounded, ...state.history].take(kMaxTripHistory).toList();
     state = state.copyWith(history: history);
     await _persist();
   }
@@ -169,7 +182,9 @@ class TripNotifier extends _$TripNotifier {
 
   /// Replaces history wholesale after a validated import.
   Future<void> replaceHistory(List<TripModel> trips) async {
-    final sorted = [...trips]
+    final sorted = trips
+        .map((trip) => trip.copyWith(route: _boundedRoute(trip.route)))
+        .toList()
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     state = state.copyWith(history: sorted.take(kMaxTripHistory).toList());
     await _persist();

@@ -46,6 +46,15 @@ jobs:
       - name: Test
         run: flutter test --coverage
 
+      - name: Enforce coverage floor
+        run: |
+          COVERED=$(awk -F: '/^LH:/{hit+=$2} /^LF:/{total+=$2} END{if (total == 0) {print 0} else {printf "%.0f", hit/total*100}}' coverage/lcov.info)
+          echo "Line coverage: ${COVERED}%"
+          if [ "$COVERED" -lt 60 ]; then
+            echo "::error::Line coverage ${COVERED}% is below the 60% floor."
+            exit 1
+          fi
+
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v4
         with:

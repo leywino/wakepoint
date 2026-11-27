@@ -15,6 +15,7 @@ import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
 import 'package:wakepoint/services/notification_service.dart';
 import 'package:wakepoint/services/widget_service.dart';
+import 'package:wakepoint/utils/error_handler.dart';
 import 'package:wakepoint/utils/unit_converter.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -123,8 +124,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     await ref.read(tripNotifierProvider.notifier).clearAll();
     try {
       await ref.read(notificationServiceProvider).cancelAlarmNotification();
-    } catch (_) {
-      // Notification cleanup is best effort; data is already clear.
+    } catch (error, stackTrace) {
+      // Data is already cleared, so do not fail the whole action, but do not
+      // hide the failure either: a stale alarm notification is user-visible.
+      ErrorHandler.report(
+        error,
+        stackTrace: stackTrace,
+        tag: 'SettingsScreen',
+      );
     }
     await ref.read(widgetServiceProvider).clear();
     if (!mounted) return;
