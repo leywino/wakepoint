@@ -36,7 +36,7 @@ key-injection step, so the map will not render until that is configured.
 
 | Channel | iOS implementation |
 | --- | --- |
-| `com.leywin.wakepoint/geofencing` | `CLLocationManager` region monitoring for one arrival region (`wakepoint_arrival`) and an optional approach region (`wakepoint_approach`). Registration is idempotent, requires Always authorization, and returns typed errors (`BACKGROUND_LOCATION_REQUIRED`, `LOCATION_REQUIRED`, `MONITORING_UNAVAILABLE`, `INVALID_ARGUMENTS`). Arrival/approach events are persisted in `UserDefaults` and can be replayed through `consumePendingEvent` after a cold start. |
+| `com.leywin.wakepoint/geofencing` | `CLLocationManager` region monitoring for one arrival region (`wakepoint_arrival`) and an optional approach region (`wakepoint_approach`). Registration is idempotent, requires Always authorization, and returns typed errors (`BACKGROUND_LOCATION_REQUIRED`, `LOCATION_REQUIRED`, `MONITORING_UNAVAILABLE`, `INVALID_ARGUMENTS`). Arrival/approach events are persisted in `UserDefaults` and replayed through `consumePendingEvent` after a cold start; `clearPendingEvent` acknowledges a live delivery so it cannot replay. Re-registration deliberately **keeps** a pending event that belongs to the trip being restored. `status` reports the live authorization, monitored region count and last native event for Diagnostics. An authorization upgrade to Always re-registers the persisted regions. |
 | `com.leywin.wakepoint/deeplinks` | `SceneDelegate` captures cold-start and foreground URLs; `getInitialLink` returns the cold-start link once and later links arrive as `deepLink` events. |
 | `com.leywin.wakepoint/live_activity` | Reports `isSupported == false` and treats start/update/end as presentation-only no-ops. No ActivityKit Widget Extension target exists. |
 | `com.leywin.wakepoint/widget` | Not registered. The Dart `WidgetService` catches `MissingPluginException`; iOS has no home-screen widget. |
@@ -44,7 +44,9 @@ key-injection step, so the map will not render until that is configured.
 
 Arrival notifications are scheduled natively with `UNUserNotificationCenter`
 using a normal notification sound and the `wakepoint_alarm` category. They do
-**not** use critical alerts.
+**not** use critical alerts. The category (and its "Stop trip" action) is now
+registered in `didFinishLaunchingWithOptions`, so it exists even if a region
+event wakes the app before Flutter initializes.
 
 ## What still does not work
 
@@ -79,6 +81,12 @@ Additional iOS platform constraints that the implementation accounts for:
 - If remote push is added later, add the Push Notifications capability, an
   APNs entitlement/backend and the `remote-notification` background mode;
   nothing in the app currently uses remote push.
+
+## Verification status (updated)
+
+`docs/IOS_DEVICE_TESTING.md` is the checklist for the iPhone 13 mini. It also
+documents the Linux build path. Nothing in it has been run yet; the Swift and
+project changes in this branch remain **statically reviewed only**.
 
 ## Suggested next steps for iOS support
 

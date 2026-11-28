@@ -307,3 +307,55 @@ Dart contract, not the platform.
 
 **Non-goals:** replacing SharedPreferences with SQLite (data volume does not
 justify it), native iOS alarm audio, Live Activity, remote push.
+
+---
+
+## 11. Remediation status
+
+The checkpoints above were implemented on `improvement/reliability-overhaul`.
+This section records what changed and, explicitly, what has been proven.
+
+### Fixed
+
+- T1/T2: both platforms keep a pending event that belongs to the trip being
+  restored; Dart acknowledges it with `clearPendingEvent` after the alarm is
+  presented.
+- T3: a live arrival is acknowledged instead of being replayed next launch.
+- T4: `_restoringTripId` makes an ENTER delivered during restoration valid.
+- T5: per-trip idempotency (in-process set + persisted `alarmTriggered`).
+- T6/T7: a stop during start waits for the start and cleans up; persistence
+  failures roll the native geofence back.
+- T8/T9: destination geometry edits and settings changes re-register through a
+  serialized operation.
+- T10: pending replay is bounded and errors are reported.
+- Android: receiver-level dedupe, boot recovery removes stale IDs and logs
+  failures, event timestamps forwarded, `AlarmActivity` no longer exported.
+- iOS: authorization upgrade re-registers, native notification category,
+  honest `capability`/`status`, pending preserved across registration.
+- Persistence: app-level schema marker, pre-migration backup, idempotent
+  migration.
+- Diagnostics: real registration state, authorization, monitored region count,
+  notification/exact-alarm state, last native event, last fix, storage schema.
+- Removed the unused Ola place-search path, its models and the unused `rxdart`
+  dependency.
+
+### Verification tiers
+
+| Tier | Contents |
+| --- | --- |
+| Automated tests | 223 tests pass; line coverage 76.8% (3938/5126). `flutter analyze` clean. |
+| Android hardware/emulator | **Not run in this environment.** No device or emulator was attached. |
+| Android build | **Not run.** Kotlin was statically edited and reviewed only. |
+| iOS hardware | **Not run.** No Mac, no device attached. |
+| iOS build | **Not run.** The Linux IPA pipeline was not invoked. |
+| Static review only | All Kotlin and Swift changes in this branch. |
+| OS limits | Force-quit relaunch (iOS), full-screen alarm (iOS), Doze/OEM throttling, region latency. |
+
+### Remaining known gaps
+
+- Native integration tests still require an emulator/device; only an
+  `integration_test/smoke_test.dart` launch check exists and it was not run.
+- The 25 s location-fix timeout is enforced in code but not covered by an
+  automated test (it would need a controllable clock).
+- Secondary screens still have modest coverage (`settings_screen.dart`,
+  `permission_screen.dart`).
