@@ -79,6 +79,21 @@ class GeofenceService {
     await _channel.invokeMethod<void>('clearPendingEvent');
   }
 
+  /// Reads the platform's current registration state. Returns null when the
+  /// platform does not implement the query.
+  Future<GeofenceStatus?> status() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>('status');
+      if (result == null) return null;
+      return GeofenceStatus.fromMap(result);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (error) {
+      log('Unable to read geofence status: $error', tag: 'GeofenceService');
+      return null;
+    }
+  }
+
   /// Capability information used by the UI. Platforms that do not implement
   /// the channel are reported as unsupported rather than pretending success.
   Future<GeofenceCapability> capability() async {

@@ -152,6 +152,7 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
   private let defaults = UserDefaults.standard
   private let pendingKey = "wakepoint_ios_pending_event"
   private let specKey = "wakepoint_ios_active_spec"
+  private let lastEventKey = "wakepoint_ios_last_event_at"
 
   override init() {
     super.init()
@@ -180,6 +181,8 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
       case "clearPendingEvent":
         self.defaults.removeObject(forKey: self.pendingKey)
         result(nil)
+      case "status":
+        self.reportStatus(result: result)
       case "canUseFullScreenIntent":
         // iOS has no full-screen intent concept. Returning false keeps the
         // capability honest; the Dart side only enforces this on Android.
@@ -312,6 +315,45 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
     )
   }
 
+  /// Reports the live registration state for diagnostics.
+  private func reportStatus(result: @escaping FlutterResult) {
+    let spec = defaults.dictionary(forKey: specKey)
+    let arrivalMonitored = manager.monitoredRegions.contains {
+      $0.identifier == arrivalIdentifier
+    }
+    let authorization: String
+    switch manager.authorizationStatus {
+    case .authorizedAlways: authorization = "always"
+    case .authorizedWhenInUse: authorization = "whileInUse"
+    case .denied: authorization = "denied"
+    case .restricted: authorization = "restricted"
+    case .notDetermined: authorization = "notDetermined"
+    @unknown default: authorization = "unknown"
+    }
+    var payload: [String: Any] = [
+      "registered": arrivalMonitored,
+      "authorizationStatus": authorization,
+      "monitoredRegions": manager.monitoredRegions.count,
+      "fullScreenIntentAllowed": false,
+    ]
+    if let spec { payload["tripId"] = spec["tripId"]
+      payload["destinationName"] = spec["name"]
+      payload["arrivalRadiusMeters"] = spec["arrivalRadius"]
+    }
+    if let lastEvent = defaults.object(forKey: lastEventKey) as? Double {
+      payload["lastEventAt"] = Int(lastEvent)
+    }
+    // Notification authorization is asynchronous on iOS.
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      DispatchQueue.main.async {
+        payload["notificationsEnabled"] =
+          settings.authorizationStatus == .authorized ||
+          settings.authorizationStatus == .provisional
+        result(payload)
+      }
+    }
+  }
+
   private func consumePendingEvent() -> [String: Any]? {
     guard let event = defaults.dictionary(forKey: pendingKey) else { return nil }
     defaults.removeObject(forKey: pendingKey)
@@ -395,6 +437,7 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
     // Always persist the event so a cold start can replay it, then push to a
     // live Flutter engine when one is attached.
     defaults.set(event, forKey: pendingKey)
+    defaults.set(Date().timeIntervalSince1970 * 1000, forKey: lastEventKey)
     channel?.invokeMethod("geofenceEvent", arguments: event)
   }
 

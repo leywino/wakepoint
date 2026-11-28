@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/design/app_colors.dart';
 import 'package:wakepoint/design/app_tokens.dart';
@@ -18,8 +19,10 @@ import 'package:wakepoint/providers/location/tracking_notifier.dart';
 import 'package:wakepoint/providers/permissions/permission_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
+import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
 import 'package:wakepoint/services/map_availability.dart';
+import 'package:wakepoint/services/storage_schema.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
@@ -31,20 +34,27 @@ class DiagnosticsScreen extends ConsumerStatefulWidget {
 
 class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   GeofenceCapability? _capability;
+  GeofenceStatus? _status;
   bool? _mapConfigured;
 
   @override
   void initState() {
     super.initState();
-    _loadCapability();
+    _refresh();
     MapAvailability.isConfigured().then((configured) {
       if (mounted) setState(() => _mapConfigured = configured);
     });
   }
 
-  Future<void> _loadCapability() async {
-    final capability = await ref.read(geofenceRepositoryProvider).capability();
-    if (mounted) setState(() => _capability = capability);
+  Future<void> _refresh() async {
+    final repository = ref.read(geofenceRepositoryProvider);
+    final capability = await repository.capability();
+    final status = await repository.status();
+    if (!mounted) return;
+    setState(() {
+      _capability = capability;
+      _status = status;
+    });
   }
 
   @override
@@ -57,9 +67,27 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
 
     final theme = Theme.of(context);
     final wake = context.wakeColors;
+
+    // A stored boolean is not proof of monitoring. Compare the native
+    // registration with the trip the app believes is active.
+    final registered = _status?.registered ?? false;
+    final registrationMismatch =
+        tracking.isTracking &&
+        tracking.activeTripId != null &&
+        _status?.tripId != null &&
+        _status!.tripId != tracking.activeTripId;
+    final monitoringHealthy = _status == null
+        ? (_capability?.supported ?? false)
+        : registered && !registrationMismatch;
     final healthy =
         (permissions?.notificationGranted ?? false) &&
-        (_capability?.supported ?? false);
+        (_capability?.supported ?? false) &&
+        (!tracking.isTracking || monitoringHealthy);
+
+    final prefs = _tryReadPreferences();
+    final storageVersion =
+        prefs?.getInt(kStorageSchemaVersionKey) ?? (prefs == null ? null : 0);
+    final migrationError = prefs?.getString(kStorageMigrationErrorKey);
 
     return Scaffold(
       appBar: AppBar(
@@ -144,9 +172,15 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                       permissions?.notificationGranted ?? false,
                     ),
                     _checkPill(
-                      'Geofencing',
-                      _capability?.supported ?? false ? 'ready' : 'checking…',
-                      _capability?.supported ?? false,
+                      'Monitoring',
+                      _status == null
+                          ? 'checking…'
+                          : registrationMismatch
+                          ? 'mismatch'
+                          : registered
+                          ? 'registered'
+                          : 'not registered',
+                      monitoringHealthy,
                     ),
                   ],
                 ),
@@ -195,6 +229,70 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             _row('Max regions', '${_capability?.maxMonitoredRegions ?? 'n/a'}'),
           ]),
           AppSpace.hXl,
+          _section('Registration (native)'),
+          _group([
+            _row(
+              'Registered',
+              _status == null ? 'unavailable' : '${_status!.registered}',
+            ),
+            _row('Monitored destination', _status?.destinationName ?? 'none'),
+            _row('Monitored regions', '${_status?.monitoredRegions ?? 'n/a'}'),
+            _row(
+              'Registration matches trip',
+              _status == null
+                  ? 'unknown'
+                  : registrationMismatch
+                  ? 'NO — stop and restart the trip'
+                  : 'yes',
+            ),
+            _row(
+              'Location authorization',
+              _status?.authorizationStatus ?? 'unknown',
+            ),
+            _row(
+              'Full-screen intent',
+              _status?.fullScreenIntentAllowed == null
+                  ? 'n/a'
+                  : _status!.fullScreenIntentAllowed!
+                  ? 'allowed'
+                  : 'blocked',
+            ),
+            _row(
+              'Exact alarms',
+              _status?.exactAlarmsAllowed == null
+                  ? 'n/a'
+                  : _status!.exactAlarmsAllowed!
+                  ? 'allowed'
+                  : 'inexact fallback',
+            ),
+            _row(
+              'Notifications enabled',
+              _status?.notificationsEnabled == null
+                  ? 'unknown'
+                  : '${_status!.notificationsEnabled}',
+            ),
+            _row(
+              'Last native event',
+              _status?.lastEventAt?.toIso8601String() ?? 'none',
+            ),
+            _row(
+              'Last location fix',
+              tracking.lastKnownPosition?.timestamp.toIso8601String() ?? 'none',
+            ),
+          ]),
+          AppSpace.hXl,
+          _section('Storage'),
+          _group([
+            _row(
+              'Schema version',
+              storageVersion == null ? 'unavailable' : '$storageVersion',
+            ),
+            _row(
+              'Last migration',
+              migrationError == null ? 'clean' : 'failed: $migrationError',
+            ),
+          ]),
+          AppSpace.hXl,
           _section('Permissions'),
           _group([
             _row('Location', permissions?.locationPermission.name ?? 'loading'),
@@ -239,8 +337,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.refresh_rounded),
-              title: const Text('Refresh capabilities'),
-              onTap: _loadCapability,
+              title: const Text('Refresh capabilities and registration'),
+              onTap: _refresh,
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -369,10 +467,25 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
         'activeTripId: ${ref.read(trackingNotifierProvider).activeTripId}',
       'geofenceSupported: ${_capability?.supported}',
       'fullScreenIntent: ${_capability?.fullScreenIntentSupported}',
+      'monitoringRegistered: ${_status?.registered}',
+      'locationAuthorization: ${_status?.authorizationStatus}',
+      'monitoredRegions: ${_status?.monitoredRegions}',
+      'notificationsEnabled: ${_status?.notificationsEnabled}',
+      'lastNativeEvent: ${_status?.lastEventAt?.toIso8601String()}',
       'settings: $settings',
     ].join('\n');
     await Clipboard.setData(ClipboardData(text: report));
     if (mounted) Fluttertoast.showToast(msg: 'Diagnostic report copied');
+  }
+
+  /// The preferences override is optional in tests; diagnostics must render
+  /// even without it.
+  SharedPreferences? _tryReadPreferences() {
+    try {
+      return ref.read(sharedPreferencesProvider);
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget _section(String title) => WakeSectionHeader(title: title);

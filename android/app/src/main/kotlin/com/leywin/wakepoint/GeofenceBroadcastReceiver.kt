@@ -23,6 +23,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannels(manager)
 
+        prefs.edit()
+            .putLong(LAST_EVENT_AT_KEY, System.currentTimeMillis())
+            .apply()
+
         val ids = event.triggeringGeofences.orEmpty().map { it.requestId }.toSet()
         if (event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER && ARRIVAL_ID in ids) {
             notifyArrival(context, manager)
@@ -153,6 +157,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val PREFS_NAME = "wakepoint_geofencing"
         const val PENDING_EVENT_KEY = "pending_event"
         const val LAST_ALARM_TRIP_KEY = "last_alarm_trip"
+        const val LAST_EVENT_AT_KEY = "last_event_at"
         const val ACTIVE_NAME_KEY = "active_name"
         const val ACTIVE_ID_KEY = "active_id"
         const val ACTIVE_SPEC_KEY = "active_spec"

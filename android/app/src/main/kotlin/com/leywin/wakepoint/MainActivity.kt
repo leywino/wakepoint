@@ -1,5 +1,6 @@
 package com.leywin.wakepoint
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.Ringtone
@@ -75,6 +76,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "capability" -> result.success(geofenceCapability())
+                    "status" -> result.success(geofenceStatus())
                     "clearPendingEvent" -> {
                         getSharedPreferences(
                             GeofenceBroadcastReceiver.PREFS_NAME,
@@ -419,6 +421,55 @@ class MainActivity : FlutterActivity() {
                 "tripId" to json.optString("tripId"),
                 "timestamp" to json.optLong("timestamp"),
             ),
+        )
+    }
+
+    /// Reports what is actually registered, for diagnostics. It deliberately
+    /// does not claim more than the stored spec can prove: Play Services has no
+    /// synchronous "is this geofence registered" query.
+    private fun geofenceStatus(): Map<String, Any?> {
+        val prefs = getSharedPreferences(
+            GeofenceBroadcastReceiver.PREFS_NAME,
+            MODE_PRIVATE,
+        )
+        val specRaw = prefs.getString(GeofenceBroadcastReceiver.ACTIVE_SPEC_KEY, null)
+        val spec = try {
+            specRaw?.let { JSONObject(it) }
+        } catch (_: Exception) {
+            null
+        }
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val background = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val arrivalRadius = spec?.optDouble("arrivalRadius", 0.0) ?: 0.0
+        val approachRadius = spec?.optDouble("approachRadius", 0.0) ?: 0.0
+        val lastEventAt = prefs.getLong(GeofenceBroadcastReceiver.LAST_EVENT_AT_KEY, 0L)
+        return mapOf(
+            "registered" to (spec != null),
+            "tripId" to spec?.optString("tripId"),
+            "destinationName" to spec?.optString("name"),
+            "arrivalRadiusMeters" to arrivalRadius,
+            "authorizationStatus" to when {
+                fine && background -> "always"
+                fine -> "whileInUse"
+                else -> "denied"
+            },
+            "monitoredRegions" to when {
+                spec == null -> 0
+                approachRadius > arrivalRadius -> 2
+                else -> 1
+            },
+            "fullScreenIntentAllowed" to hasAlarmPresentationAccess(),
+            "notificationsEnabled" to
+                NotificationManagerCompat.from(this).areNotificationsEnabled(),
+            "exactAlarmsAllowed" to (
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    notificationManager.canScheduleExactNotifications()
+                ),
+            "lastEventAt" to lastEventAt.takeIf { it > 0 },
         )
     }
 

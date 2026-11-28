@@ -33,6 +33,10 @@ abstract class GeofenceRepository {
   Future<void> clearPendingEvent();
 
   Future<GeofenceCapability> capability();
+
+  /// Native registration state used by diagnostics. Returns null when the
+  /// platform cannot report it.
+  Future<GeofenceStatus?> status();
 }
 
 extension GeofenceRepositoryTyped on GeofenceRepository {
@@ -187,6 +191,9 @@ class MethodChannelGeofenceRepository implements GeofenceRepository {
 
   @override
   Future<GeofenceCapability> capability() => _service.capability();
+
+  @override
+  Future<GeofenceStatus?> status() => _service.status();
 }
 
 @Riverpod(keepAlive: true)

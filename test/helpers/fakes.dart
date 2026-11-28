@@ -206,6 +206,11 @@ class FakeGeofenceRepository implements GeofenceRepository {
 
   int clearPendingCount = 0;
 
+  GeofenceStatus? statusValue;
+
+  @override
+  Future<GeofenceStatus?> status() async => statusValue;
+
   @override
   Future<GeofenceCapability> capability() async => const GeofenceCapability(
     supported: true,

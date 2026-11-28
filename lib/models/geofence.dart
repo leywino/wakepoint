@@ -128,6 +128,73 @@ class GeofenceEvent {
   };
 }
 
+/// What the platform actually has registered right now.
+///
+/// This is deliberately separate from [GeofenceCapability] (what the platform
+/// could do) and from the Dart tracking state (what the app believes).
+/// Diagnostics compares the three so a mismatch is visible instead of a green
+/// checkmark based on a stored boolean.
+class GeofenceStatus {
+  const GeofenceStatus({
+    required this.registered,
+    this.tripId,
+    this.destinationName,
+    this.arrivalRadiusMeters,
+    this.authorizationStatus,
+    this.monitoredRegions,
+    this.fullScreenIntentAllowed,
+    this.notificationsEnabled,
+    this.exactAlarmsAllowed,
+    this.lastEventAt,
+  });
+
+  const GeofenceStatus.unsupported()
+    : registered = false,
+      tripId = null,
+      destinationName = null,
+      arrivalRadiusMeters = null,
+      authorizationStatus = 'unsupported',
+      monitoredRegions = 0,
+      fullScreenIntentAllowed = false,
+      notificationsEnabled = false,
+      exactAlarmsAllowed = null,
+      lastEventAt = null;
+
+  final bool registered;
+  final String? tripId;
+  final String? destinationName;
+  final double? arrivalRadiusMeters;
+
+  /// Platform-native authorization description (Android grant state, iOS
+  /// `CLAuthorizationStatus` name). Never a derived "looks fine" boolean.
+  final String? authorizationStatus;
+  final int? monitoredRegions;
+  final bool? fullScreenIntentAllowed;
+  final bool? notificationsEnabled;
+
+  /// Android only. `null` where the concept does not exist.
+  final bool? exactAlarmsAllowed;
+  final DateTime? lastEventAt;
+
+  factory GeofenceStatus.fromMap(Map<String, dynamic> map) {
+    final millis = (map['lastEventAt'] as num?)?.toInt();
+    return GeofenceStatus(
+      registered: map['registered'] as bool? ?? false,
+      tripId: map['tripId'] as String?,
+      destinationName: map['destinationName'] as String?,
+      arrivalRadiusMeters: (map['arrivalRadiusMeters'] as num?)?.toDouble(),
+      authorizationStatus: map['authorizationStatus'] as String?,
+      monitoredRegions: (map['monitoredRegions'] as num?)?.toInt(),
+      fullScreenIntentAllowed: map['fullScreenIntentAllowed'] as bool?,
+      notificationsEnabled: map['notificationsEnabled'] as bool?,
+      exactAlarmsAllowed: map['exactAlarmsAllowed'] as bool?,
+      lastEventAt: millis == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(millis),
+    );
+  }
+}
+
 /// Capabilities surfaced to the UI so it never shows an Android-only control
 /// on iOS (or vice versa).
 class GeofenceCapability {

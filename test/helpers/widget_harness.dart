@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/location/geofence_repository.dart';
 import 'package:wakepoint/providers/location/location_repository.dart';
@@ -23,8 +24,10 @@ ProviderContainer createTestContainer({
   FakeLocationService? locationService,
   FakePermissionsRepository? permissionsRepository,
   FakeAlarmService? alarmService,
+  SharedPreferences? prefs,
 }) {
   final overrides = [
+    if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
     settingsRepositoryProvider.overrideWithValue(
       settingsRepository ?? FakeSettingsRepository(),
     ),
@@ -61,8 +64,10 @@ Widget wrapScreen(
   FakeLocationService? locationService,
   FakePermissionsRepository? permissionsRepository,
   FakeAlarmService? alarmService,
+  SharedPreferences? prefs,
 }) {
   final overrides = [
+    if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
     settingsRepositoryProvider.overrideWithValue(
       settingsRepository ?? FakeSettingsRepository(),
     ),
