@@ -94,3 +94,33 @@ Additional iOS platform constraints that the implementation accounts for:
    keep the existing channel contract (`isSupported`, `start`, `update`, `end`)
    and implement it only when the extension exists.
 5. Configure signing, capabilities, and (if used) APNs before shipping.
+
+## Building on Linux with the Maps key
+
+The Google Maps iOS SDK aborts the process when a map view is created before
+`GMSServices.provideAPIKey`. `AppDelegate` now reads `GMSApiKey` from
+Info.plist and calls `provideAPIKey` before plugins register. The value is
+injected from an untracked xcconfig so no secret enters git.
+
+Use the project wrapper instead of calling the pipeline directly:
+
+```sh
+GOOGLE_MAPS_API_KEY=... tool/build_ipa.sh
+# or rely on google.maps.api.key in android/local.properties
+```
+
+It writes `ios/Flutter/GoogleMaps.generated.xcconfig` for the duration of the
+build, removes it afterwards, archives the previous IPA, verifies the packaged
+Info.plist and prints the versioned artifact path. Builds made without the key
+still launch: MapWidget shows "Map unavailable" instead of opening a platform
+view. A device diagnostic can confirm the state in Settings → Diagnostics →
+Map services.
+
+## Reading diagnostics without Xcode
+
+Diagnostics are capped at 400 redacted lines and persisted in
+SharedPreferences. Open the in-app Diagnostics screen to read them, use
+"Share diagnostic log" to export the text file, or collect the iOS crash report
+from Settings → Privacy & Security → Analytics & Improvements → Analytics Data
+(search for WakePoint). Dart hooks cannot capture native process termination,
+so the last persisted breadcrumb identifies the operation in progress.
