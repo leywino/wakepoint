@@ -343,18 +343,20 @@ This section records what changed and, explicitly, what has been proven.
 
 | Tier | Contents |
 | --- | --- |
-| Automated tests | 223 tests pass; line coverage 76.8% (3938/5126). `flutter analyze` clean. |
-| Android hardware/emulator | **Not run in this environment.** No device or emulator was attached. |
-| Android build | **Not run.** Kotlin was statically edited and reviewed only. |
+| Automated tests | 223 tests pass; line coverage 76.8% (3938/5126). `flutter analyze` clean; `dart format` clean. |
+| Android build | **Verified:** `flutter build apk --debug` succeeds. This caught and fixed a wrong API (`canScheduleExactAlarms`). |
+| Android hardware | **Partially verified** on a physical A015 running Android 17 (API 37): the debug APK installs, launches to first frame with no crash, and the native `capability`, `status`, `canUseFullScreenIntent` and `consumePendingEvent` channel methods answer. |
+| Android geofence delivery | **Not verified on hardware.** Needs granted background location plus physical movement. The transient integration-test install clears runtime permissions, so registration/arrival remains a manual test. |
 | iOS hardware | **Not run.** No Mac, no device attached. |
 | iOS build | **Not run.** The Linux IPA pipeline was not invoked. |
-| Static review only | All Kotlin and Swift changes in this branch. |
+| Static review only | All Swift changes in this branch; Kotlin compiles but runtime geofence behaviour was not exercised. |
 | OS limits | Force-quit relaunch (iOS), full-screen alarm (iOS), Doze/OEM throttling, region latency. |
 
 ### Remaining known gaps
 
-- Native integration tests still require an emulator/device; only an
-  `integration_test/smoke_test.dart` launch check exists and it was not run.
+- The device integration suite is a launch/channel smoke test. It passed on
+  Android 17 hardware but does not simulate movement, so arrival delivery is
+  still unverified on hardware.
 - The 25 s location-fix timeout is enforced in code but not covered by an
   automated test (it would need a controllable clock).
 - Secondary screens still have modest coverage (`settings_screen.dart`,
