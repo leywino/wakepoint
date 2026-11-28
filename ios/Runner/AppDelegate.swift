@@ -1,5 +1,6 @@
 import CoreLocation
 import Flutter
+import GoogleMaps
 import UIKit
 import UserNotifications
 
@@ -15,9 +16,24 @@ import UserNotifications
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    // Must run before Google Maps registers its platform view factory.
+    let mapsConfigured = AppDelegate.configureGoogleMaps()
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
     let messenger = engineBridge.applicationRegistrar.messenger()
+
+    let mapsChannel = FlutterMethodChannel(
+      name: "com.leywin.wakepoint/maps",
+      binaryMessenger: messenger
+    )
+    mapsChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "isConfigured":
+        result(mapsConfigured)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
     geofenceBridge.attach(messenger: messenger)
 
     let deepLinkChannel = FlutterMethodChannel(
@@ -51,6 +67,21 @@ import UserNotifications
         result(nil)
       }
     }
+  }
+
+  /// Reads the key injected at build time (`GMSApiKey` in Info.plist) and
+  /// initializes the Maps SDK. Without this the SDK terminates the process
+  /// when the first map platform view is created. Never log the key itself.
+  private static func configureGoogleMaps() -> Bool {
+    let raw = Bundle.main.object(forInfoDictionaryKey: "GMSApiKey") as? String ?? ""
+    let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !key.isEmpty, !key.hasPrefix("$(") else {
+      NSLog("WakePoint: Google Maps API key is missing; map views disabled.")
+      return false
+    }
+    GMSServices.provideAPIKey(key)
+    NSLog("WakePoint: Google Maps SDK initialized.")
+    return true
   }
 }
 

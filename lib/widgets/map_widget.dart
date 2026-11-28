@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/design/app_colors.dart';
 import 'package:wakepoint/design/app_tokens.dart';
+import 'package:wakepoint/services/map_availability.dart';
 import 'package:wakepoint/utils/utils.dart';
 
 const String _logTag = 'MapWidget';
@@ -54,12 +56,23 @@ class _MapWidgetState extends State<MapWidget> {
   bool? _isDark;
   LatLng? _lastCameraTarget;
   double? _lastZoomRadius;
+  bool? _mapConfigured;
 
   @override
   void initState() {
     super.initState();
     _radius = (widget.radius ?? 150).clamp(50, 20000).toDouble();
     _zoom = _zoomForRadius(_radius);
+    _mapConfigured = defaultTargetPlatform == TargetPlatform.iOS ? null : true;
+    _checkMapAvailability();
+    logHere('Map widget initialized');
+  }
+
+  Future<void> _checkMapAvailability() async {
+    final configured = await MapAvailability.isConfigured();
+    logHere('Native map configured: $configured');
+    if (!mounted) return;
+    setState(() => _mapConfigured = configured);
   }
 
   @override
@@ -112,6 +125,39 @@ class _MapWidgetState extends State<MapWidget> {
     }
   }
 
+  Widget _buildUnavailableState() {
+    final theme = Theme.of(context);
+    return ColoredBox(
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.map_outlined,
+                size: 40,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text('Map unavailable', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpace.xxs),
+              Text(
+                'This build is missing the Google Maps iOS API key. '
+                'Install a build produced by tool/build_ipa.sh.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   double _zoomForRadius(double radius) {
     if (radius <= 50) return 18.5;
     if (radius <= 100) return 18.0;
@@ -162,6 +208,21 @@ class _MapWidgetState extends State<MapWidget> {
 
   @override
   Widget build(BuildContext context) {
+    if (_mapConfigured == false) {
+      return _buildUnavailableState();
+    }
+    if (_mapConfigured != true) {
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: const Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final wake = context.wakeColors;
@@ -181,6 +242,7 @@ class _MapWidgetState extends State<MapWidget> {
           markers: _buildMarkers(colors),
           circles: _buildCircles(colors, wake),
           onMapCreated: (controller) {
+            logHere('Platform map view created');
             _mapController = controller;
             widget.onMapCreated(controller);
           },

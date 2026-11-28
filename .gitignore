@@ -192,3 +192,6 @@ coverage/
 .env
 # Widget Preview related
 .widget_preview/
+
+# Injected Google Maps key for local iOS builds (never commit secrets)
+ios/Flutter/GoogleMaps.generated.xcconfig
