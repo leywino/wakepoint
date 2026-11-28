@@ -315,9 +315,17 @@ class TrackingNotifier extends _$TrackingNotifier {
         return false;
       }
 
+      // Never leave a start spinning forever on a hostile GPS fix; a stop
+      // request waits for this transition to settle.
       final position = await ref
           .read(locationServiceProvider)
-          .getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+          .getCurrentPosition(desiredAccuracy: LocationAccuracy.high)
+          .timeout(
+            const Duration(seconds: 25),
+            onTimeout: () => throw const LocationUnavailableException(
+              'Timed out waiting for a location fix',
+            ),
+          );
       state = state.copyWith(lastKnownPosition: position);
 
       final effectiveRadius = _effectiveRadius(target);
