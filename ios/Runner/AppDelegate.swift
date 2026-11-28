@@ -12,7 +12,26 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    AppDelegate.registerNotificationCategories()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Register the arrival category natively so its action exists even when a
+  /// region event wakes the app before Flutter (and therefore
+  /// flutter_local_notifications) has initialized.
+  private static func registerNotificationCategories() {
+    let stop = UNNotificationAction(
+      identifier: "STOP_TRACKING",
+      title: "Stop trip",
+      options: [.foreground]
+    )
+    let alarm = UNNotificationCategory(
+      identifier: "wakepoint_alarm",
+      actions: [stop],
+      intentIdentifiers: [],
+      options: []
+    )
+    UNUserNotificationCenter.current().setNotificationCategories([alarm])
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -158,21 +177,25 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
         self.remove(result: result)
       case "consumePendingEvent":
         result(self.consumePendingEvent())
+      case "clearPendingEvent":
+        self.defaults.removeObject(forKey: self.pendingKey)
+        result(nil)
       case "canUseFullScreenIntent":
         // iOS has no full-screen intent concept. Returning false keeps the
         // capability honest; the Dart side only enforces this on Android.
         result(false)
       case "openAlarmPresentationSettings":
         if let url = URL(string: UIApplication.openSettingsURLString) {
-          UIApplication.shared.open(url)
+          UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
         result(nil)
       case "capability":
         result([
-          "supported": true,
+          "supported": CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self),
           "fullScreenIntentSupported": false,
           "maxMonitoredRegions": 20,
           "minimumRadiusMeters": 100.0,
+          "authorizationStatus": self.manager.authorizationStatus.rawValue,
         ])
       default:
         result(FlutterMethodNotImplemented)
@@ -214,7 +237,37 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
       return
     }
 
+    let spec: [String: Any] = [
+      "name": name,
+      "tripId": tripId,
+      "latitude": latitude,
+      "longitude": longitude,
+      "arrivalRadius": arrivalRadius,
+      "approachRadius": approachRadius,
+    ]
+    applyRegions(from: spec)
+    defaults.set(spec, forKey: specKey)
+
+    // Restoration re-registers before Dart reads the pending event. Keep an
+    // arrival that belongs to this trip; drop only another trip's leftovers.
+    if let pending = defaults.dictionary(forKey: pendingKey),
+       let pendingTrip = pending["tripId"] as? String,
+       pendingTrip != tripId {
+      defaults.removeObject(forKey: pendingKey)
+    }
+    result(nil)
+  }
+
+  /// Starts (or restarts) the arrival and optional approach regions for a
+  /// persisted specification. Safe to call repeatedly.
+  private func applyRegions(from spec: [String: Any]) {
+    guard let latitude = spec["latitude"] as? Double,
+          let longitude = spec["longitude"] as? Double
+    else { return }
+    let arrivalRadius = max((spec["arrivalRadius"] as? Double) ?? 150.0, 100.0)
+    let approachRadius = (spec["approachRadius"] as? Double) ?? 0.0
     let center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+
     stopAllRegions()
 
     let arrival = CLCircularRegion(
@@ -236,18 +289,6 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
       approach.notifyOnExit = true
       manager.startMonitoring(for: approach)
     }
-
-    let spec: [String: Any] = [
-      "name": name,
-      "tripId": tripId,
-      "latitude": latitude,
-      "longitude": longitude,
-      "arrivalRadius": arrivalRadius,
-      "approachRadius": approachRadius,
-    ]
-    defaults.set(spec, forKey: specKey)
-    defaults.removeObject(forKey: pendingKey)
-    result(nil)
   }
 
   private func remove(result: @escaping FlutterResult) {
@@ -277,8 +318,38 @@ final class GeofenceBridge: NSObject, CLLocationManagerDelegate {
     return event
   }
 
+  /// Region monitoring survives app termination but not a permission change.
+  /// When the user upgrades from "While Using" to "Always", restore the
+  /// persisted regions instead of leaving a "tracking" trip with no monitor.
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    guard manager.authorizationStatus == .authorizedAlways,
+          let spec = defaults.dictionary(forKey: specKey)
+    else { return }
+    let monitored = manager.monitoredRegions.contains {
+      $0.identifier == arrivalIdentifier
+    }
+    if !monitored {
+      applyRegions(from: spec)
+    }
+  }
+
+  func locationManager(
+    _ manager: CLLocationManager,
+    monitoringDidFailFor region: CLRegion?,
+    withError error: Error
+  ) {
+    NSLog(
+      "WakePoint: region monitoring failed for " +
+        "\(region?.identifier ?? "unknown"): \(error.localizedDescription)"
+    )
+  }
+
   func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-    guard let spec = defaults.dictionary(forKey: specKey) else { return }
+    guard let spec = defaults.dictionary(forKey: specKey) else {
+      // Stale registration after the trip was stopped; clean it up.
+      manager.stopMonitoring(for: region)
+      return
+    }
     let name = spec["name"] as? String ?? "your destination"
     let tripId = spec["tripId"] as? String ?? ""
 

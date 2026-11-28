@@ -136,6 +136,19 @@ class FakeGeofenceRepository implements GeofenceRepository {
   int registerCount = 0;
   int settingsOpenCount = 0;
 
+  /// When set, [register] throws this after recording the call.
+  Object? registerError;
+
+  /// When set, [register] waits for this before returning so tests can
+  /// interleave a stop with an in-flight start.
+  Future<void>? registerGate;
+
+  /// Runs inside [register], e.g. to simulate the platform delivering an
+  /// initial ENTER immediately after registration.
+  void Function()? onRegister;
+
+  final List<Map<String, dynamic>> registrations = [];
+
   void emitArrival(Map<String, dynamic> event) => handler?.call(event);
 
   @override
@@ -161,6 +174,12 @@ class FakeGeofenceRepository implements GeofenceRepository {
       'arrivalRadius': arrivalRadiusMeters,
       'approachRadius': approachRadiusMeters,
     };
+    registrations.add(Map.of(lastRegisterArgs!));
+    onRegister?.call();
+    final gate = registerGate;
+    if (gate != null) await gate;
+    final error = registerError;
+    if (error != null) throw error;
   }
 
   @override
@@ -178,6 +197,14 @@ class FakeGeofenceRepository implements GeofenceRepository {
 
   @override
   Future<Map<String, dynamic>?> consumePendingEvent() async => pendingEvent;
+
+  @override
+  Future<void> clearPendingEvent() async {
+    pendingEvent = null;
+    clearPendingCount++;
+  }
+
+  int clearPendingCount = 0;
 
   @override
   Future<GeofenceCapability> capability() async => const GeofenceCapability(
@@ -217,6 +244,13 @@ class FakeNotificationService implements NotificationService {
   @override
   Future<void> cancelAlarmNotification() async {
     cancelledAlarm = true;
+  }
+
+  bool cancelledArrival = false;
+
+  @override
+  Future<void> cancelArrivalNotification() async {
+    cancelledArrival = true;
   }
 
   DateTime? snoozeScheduledAt;

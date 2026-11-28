@@ -75,6 +75,15 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "capability" -> result.success(geofenceCapability())
+                    "clearPendingEvent" -> {
+                        getSharedPreferences(
+                            GeofenceBroadcastReceiver.PREFS_NAME,
+                            MODE_PRIVATE,
+                        ).edit()
+                            .remove(GeofenceBroadcastReceiver.PENDING_EVENT_KEY)
+                            .apply()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -171,6 +180,10 @@ class MainActivity : FlutterActivity() {
                     "type" to eventType,
                     "name" to intent.getStringExtra(GeofenceBroadcastReceiver.EXTRA_LOCATION_NAME),
                     "tripId" to intent.getStringExtra(GeofenceBroadcastReceiver.EXTRA_TRIP_ID),
+                    "timestamp" to intent.getLongExtra(
+                        GeofenceBroadcastReceiver.EXTRA_EVENT_TIMESTAMP,
+                        System.currentTimeMillis(),
+                    ),
                 ),
             )
         }
@@ -194,7 +207,8 @@ class MainActivity : FlutterActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 }
 
-    private fun hasAlarmPresentationAccess(): Boolean {        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+    private fun hasAlarmPresentationAccess(): Boolean {
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.createNotificationChannel(
                 android.app.NotificationChannel(
@@ -308,8 +322,29 @@ class MainActivity : FlutterActivity() {
                             .putString(GeofenceBroadcastReceiver.ACTIVE_NAME_KEY, name)
                             .putString(GeofenceBroadcastReceiver.ACTIVE_ID_KEY, tripId)
                             .putString(GeofenceBroadcastReceiver.ACTIVE_SPEC_KEY, spec.toString())
-                            .remove(GeofenceBroadcastReceiver.PENDING_EVENT_KEY)
                             .apply()
+
+                        // Restoration calls `register` again before Dart reads
+                        // the pending event. Never delete an arrival that belongs
+                        // to the trip being restored; only reset state that
+                        // belongs to a different trip.
+                        val pendingTripId = pendingTripId(prefs)
+                        if (pendingTripId != null && pendingTripId != tripId) {
+                            prefs.edit()
+                                .remove(GeofenceBroadcastReceiver.PENDING_EVENT_KEY)
+                                .apply()
+                        }
+                        val lastAlarmTrip = prefs.getString(
+                            GeofenceBroadcastReceiver.LAST_ALARM_TRIP_KEY,
+                            null,
+                        )
+                        if (lastAlarmTrip != null && lastAlarmTrip != tripId) {
+                            prefs.edit()
+                                .remove(GeofenceBroadcastReceiver.LAST_ALARM_TRIP_KEY)
+                                .apply()
+                            NotificationManagerCompat.from(this)
+                                .cancel(GeofenceBroadcastReceiver.ALARM_NOTIFICATION_ID)
+                        }
                         result.success(null)
                     }
                     .addOnFailureListener { error ->
@@ -336,6 +371,18 @@ class MainActivity : FlutterActivity() {
         return android.app.PendingIntent.getBroadcast(this, 7001, intent, flags)
     }
 
+    private fun pendingTripId(
+        prefs: android.content.SharedPreferences,
+    ): String? {
+        val raw = prefs.getString(GeofenceBroadcastReceiver.PENDING_EVENT_KEY, null)
+            ?: return null
+        return try {
+            JSONObject(raw).optString("tripId").ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun removeGeofences(result: MethodChannel.Result) {
         val prefs = getSharedPreferences(GeofenceBroadcastReceiver.PREFS_NAME, MODE_PRIVATE)
         prefs.edit()
@@ -343,6 +390,7 @@ class MainActivity : FlutterActivity() {
             .remove(GeofenceBroadcastReceiver.ACTIVE_ID_KEY)
             .remove(GeofenceBroadcastReceiver.ACTIVE_SPEC_KEY)
             .remove(GeofenceBroadcastReceiver.PENDING_EVENT_KEY)
+            .remove(GeofenceBroadcastReceiver.LAST_ALARM_TRIP_KEY)
             .apply()
         NotificationManagerCompat.from(this)
             .cancel(GeofenceBroadcastReceiver.APPROACH_NOTIFICATION_ID)

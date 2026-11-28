@@ -43,7 +43,7 @@
 
         <activity
             android:name=".AlarmActivity"
-            android:exported="true"
+            android:exported="false"
             android:showWhenLocked="true"
             android:theme="@style/LaunchTheme"
             android:turnScreenOn="true">

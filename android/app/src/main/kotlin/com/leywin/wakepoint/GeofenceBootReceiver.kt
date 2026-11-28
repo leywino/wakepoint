@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
@@ -73,12 +74,32 @@ class GeofenceBootReceiver : BroadcastReceiver() {
                 geofenceIntent,
                 flags,
             )
-            LocationServices.getGeofencingClient(context)
-                .addGeofences(request, geofencePendingIntent)
-                .addOnCompleteListener { pendingResult.finish() }
-        } catch (_: Exception) {
+            val client = LocationServices.getGeofencingClient(context)
+            // Remove first so a stale registration (old coordinates or radius)
+            // can never coexist with the restored one.
+            client.removeGeofences(
+                listOf(
+                    GeofenceBroadcastReceiver.ARRIVAL_ID,
+                    GeofenceBroadcastReceiver.APPROACH_ID,
+                ),
+            )
+            client.addGeofences(request, geofencePendingIntent)
+                .addOnSuccessListener {
+                    Log.i(TAG, "Restored destination geofences after boot.")
+                    pendingResult.finish()
+                }
+                .addOnFailureListener { error ->
+                    Log.w(TAG, "Unable to restore geofences: ${error.message}")
+                    pendingResult.finish()
+                }
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to restore geofences: ${error.message}")
             pendingResult.finish()
         }
+    }
+
+    companion object {
+        private const val TAG = "WakePointBoot"
     }
 
     private fun createGeofence(

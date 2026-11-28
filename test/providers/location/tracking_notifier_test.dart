@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +267,134 @@ void main() {
     final history = container.read(tripNotifierProvider).history.single;
     expect(history.route.length, greaterThanOrEqualTo(2));
     expect(history.distanceMeters, greaterThan(0));
+  });
+
+  test('replays an arrival captured while the process was dead', () async {
+    final destination = testLocation(name: 'Home')..id = 'dest-restored';
+    locationRepository.locations = [destination];
+    locationRepository.activeTripId = 'dest-restored';
+    tripRepository.activeTrip = TripModel(
+      id: 'trip-restored',
+      destinationId: 'dest-restored',
+      destinationName: 'Home',
+      latitude: destination.latitude,
+      longitude: destination.longitude,
+      startedAt: DateTime(2026, 1, 1, 9),
+    );
+    geofence.pendingEvent = {
+      'type': 'arrival',
+      'tripId': 'dest-restored',
+      'name': 'Home',
+    };
+
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.waitUntilReady();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(alarmNotifierProvider).isActive, isTrue);
+    // The native copy is acknowledged so the next cold start cannot ring again.
+    expect(geofence.pendingEvent, isNull);
+    expect(geofence.clearPendingCount, greaterThan(0));
+  });
+
+  test(
+    'an arrival delivered during restoration still raises the alarm',
+    () async {
+      final destination = testLocation(name: 'Home')..id = 'dest-restored';
+      locationRepository.locations = [destination];
+      locationRepository.activeTripId = 'dest-restored';
+      tripRepository.activeTrip = TripModel(
+        id: 'trip-restored',
+        destinationId: 'dest-restored',
+        destinationName: 'Home',
+        latitude: destination.latitude,
+        longitude: destination.longitude,
+        startedAt: DateTime(2026, 1, 1, 9),
+      );
+      // Simulates INITIAL_TRIGGER_ENTER arriving before restoration finishes.
+      geofence.onRegister = () => geofence.emitArrival({
+        'type': 'arrival',
+        'tripId': 'dest-restored',
+        'name': 'Home',
+      });
+
+      final notifier = container.read(trackingNotifierProvider.notifier);
+      await notifier.waitUntilReady();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(container.read(alarmNotifierProvider).isActive, isTrue);
+      expect(container.read(trackingNotifierProvider).isTracking, isTrue);
+    },
+  );
+
+  test('a repeated arrival for the same trip does not ring twice', () async {
+    await selectDestination();
+    await container.read(trackingNotifierProvider.notifier).toggleTracking();
+    final tripId = geofence.lastRegisterArgs?['tripId'];
+
+    geofence.emitArrival({
+      'type': 'arrival',
+      'tripId': tripId,
+      'name': 'Office',
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(alarmNotifierProvider).isActive, isTrue);
+
+    await container.read(alarmNotifierProvider.notifier).dismiss();
+    geofence.emitArrival({
+      'type': 'arrival',
+      'tripId': tripId,
+      'name': 'Office',
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(alarmNotifierProvider).isActive, isFalse);
+  });
+
+  test('a stop during start leaves no orphaned geofence or trip', () async {
+    await selectDestination();
+    final gate = Completer<void>();
+    geofence.registerGate = gate.future;
+    final notifier = container.read(trackingNotifierProvider.notifier);
+
+    final start = notifier.toggleTracking();
+    await Future<void>.delayed(Duration.zero);
+    final stop = notifier.stopTracking();
+    gate.complete();
+    await Future.wait([start, stop]);
+
+    expect(container.read(trackingNotifierProvider).isTracking, isFalse);
+    expect(locationRepository.activeTripId, isNull);
+    expect(geofence.removed, isTrue);
+  });
+
+  test('a failed geofence registration leaves the app idle', () async {
+    geofence.registerError = StateError('registration failed');
+    await selectDestination();
+
+    await container.read(trackingNotifierProvider.notifier).toggleTracking();
+
+    expect(container.read(trackingNotifierProvider).isTracking, isFalse);
+    expect(locationRepository.activeTripId, isNull);
+    expect(tripRepository.activeTrip, isNull);
+    expect(tripRepository.history, isEmpty);
+  });
+
+  test('moving the active destination re-registers the geofence', () async {
+    await selectDestination();
+    await container.read(trackingNotifierProvider.notifier).toggleTracking();
+    final location = container.read(locationNotifierProvider).locations.single;
+
+    await container
+        .read(locationNotifierProvider.notifier)
+        .editLocationByStableId(
+          location.stableId,
+          location.copyWith(latitude: 52.7, longitude: 13.6),
+        );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(geofence.registerCount, 2);
+    expect(geofence.registrations.last['latitude'], 52.7);
   });
 
   test('route recording stays off by default', () async {

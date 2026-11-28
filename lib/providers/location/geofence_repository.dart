@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:wakepoint/models/geofence.dart';
 import 'package:wakepoint/services/geofence_service.dart';
 import 'package:wakepoint/utils/exceptions.dart';
+import 'package:wakepoint/utils/logger.dart';
 
 part 'geofence_repository.g.dart';
 
@@ -26,6 +27,10 @@ abstract class GeofenceRepository {
   Future<void> openAlarmPresentationSettings();
 
   Future<Map<String, dynamic>?> consumePendingEvent();
+
+  /// Discards a native pending event after it has been handled by Dart, so a
+  /// later cold start does not replay an arrival that already rang.
+  Future<void> clearPendingEvent();
 
   Future<GeofenceCapability> capability();
 }
@@ -157,8 +162,26 @@ class MethodChannelGeofenceRepository implements GeofenceRepository {
       return await _service.consumePendingEvent();
     } on MissingPluginException {
       return null;
-    } on PlatformException {
+    } on PlatformException catch (error) {
+      log(
+        'Unable to consume a pending geofence event: $error',
+        tag: 'GeofenceRepository',
+      );
       return null;
+    }
+  }
+
+  @override
+  Future<void> clearPendingEvent() async {
+    try {
+      await _service.clearPendingEvent();
+    } on MissingPluginException {
+      // Older native builds have no such method; nothing to clear.
+    } on PlatformException catch (error) {
+      log(
+        'Unable to clear a pending geofence event: $error',
+        tag: 'GeofenceRepository',
+      );
     }
   }
 

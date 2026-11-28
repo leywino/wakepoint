@@ -55,63 +55,77 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     }
 
     private fun notifyArrival(context: Context, manager: NotificationManager) {
-    val name = activeName(context)
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val name = activeName(context)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val tripId = prefs.getString(ACTIVE_ID_KEY, "").orEmpty()
 
-    val event = JSONObject()
-        .put("type", "arrival")
-        .put("name", name)
-        .put("tripId", prefs.getString(ACTIVE_ID_KEY, ""))
-        .put("timestamp", System.currentTimeMillis())
+        // Play Services may re-deliver an ENTER after a reboot, after a
+        // restoration, or because of an OEM quirk. One trip must produce one
+        // alarm notification, so remember which trip already rang.
+        if (prefs.getString(LAST_ALARM_TRIP_KEY, null) == tripId) {
+            return
+        }
+        prefs.edit().putString(LAST_ALARM_TRIP_KEY, tripId).apply()
 
-    prefs.edit().putString(PENDING_EVENT_KEY, event.toString()).apply()
+        val timestamp = System.currentTimeMillis()
+        val event = JSONObject()
+            .put("type", "arrival")
+            .put("name", name)
+            .put("tripId", tripId)
+            .put("timestamp", timestamp)
 
-    val alarmIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        // Kept until Dart acknowledges it (or a new trip is registered), so a
+        // process death between this broadcast and Dart handling still replays
+        // the arrival on the next cold start.
+        prefs.edit().putString(PENDING_EVENT_KEY, event.toString()).apply()
 
-        putExtra(EXTRA_EVENT_TYPE, "arrival")
-        putExtra(EXTRA_LOCATION_NAME, name)
-        putExtra(EXTRA_TRIP_ID, prefs.getString(ACTIVE_ID_KEY, ""))
+        val alarmIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+
+            putExtra(EXTRA_EVENT_TYPE, "arrival")
+            putExtra(EXTRA_LOCATION_NAME, name)
+            putExtra(EXTRA_TRIP_ID, tripId)
+            putExtra(EXTRA_EVENT_TIMESTAMP, timestamp)
+        }
+
+        val alarmPendingIntent = PendingIntent.getActivity(
+            context,
+            ALARM_NOTIFICATION_ID,
+            alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val stopIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data = android.net.Uri.parse("wakepoint://stop")
+        }
+        val stopPendingIntent = PendingIntent.getActivity(
+            context,
+            STOP_ACTION_REQUEST_CODE,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(context, ALARM_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setContentTitle("Arrived at $name")
+            .setContentText("Your destination is here.")
+            .setContentIntent(alarmPendingIntent)
+            .setFullScreenIntent(alarmPendingIntent, true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(false)
+            .setOngoing(true)
+            .addAction(0, "Stop trip", stopPendingIntent)
+            .build()
+
+        manager.notify(ALARM_NOTIFICATION_ID, notification)
     }
-
-    val alarmPendingIntent = PendingIntent.getActivity(
-        context,
-        ALARM_NOTIFICATION_ID,
-        alarmIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
-
-    val stopIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
-        data = android.net.Uri.parse("wakepoint://stop")
-    }
-    val stopPendingIntent = PendingIntent.getActivity(
-        context,
-        STOP_ACTION_REQUEST_CODE,
-        stopIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
-
-    val notification = NotificationCompat.Builder(context, ALARM_CHANNEL)
-        .setSmallIcon(R.drawable.ic_stat_notification)
-        .setContentTitle("Arrived at $name")
-        .setContentText("Your destination is here.")
-        .setContentIntent(alarmPendingIntent)
-        .setFullScreenIntent(alarmPendingIntent, true)
-        .setCategory(NotificationCompat.CATEGORY_ALARM)
-        .setPriority(NotificationCompat.PRIORITY_MAX)
-        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setAutoCancel(false)
-        .setOngoing(true)
-        .addAction(0, "Stop trip", stopPendingIntent)
-        .build()
-
-    manager.notify(ALARM_NOTIFICATION_ID, notification)
-}
 
     private fun activeName(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -138,6 +152,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     companion object {
         const val PREFS_NAME = "wakepoint_geofencing"
         const val PENDING_EVENT_KEY = "pending_event"
+        const val LAST_ALARM_TRIP_KEY = "last_alarm_trip"
         const val ACTIVE_NAME_KEY = "active_name"
         const val ACTIVE_ID_KEY = "active_id"
         const val ACTIVE_SPEC_KEY = "active_spec"
@@ -146,6 +161,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val EXTRA_EVENT_TYPE = "wakepoint_event_type"
         const val EXTRA_LOCATION_NAME = "wakepoint_location_name"
         const val EXTRA_TRIP_ID = "wakepoint_trip_id"
+        const val EXTRA_EVENT_TIMESTAMP = "wakepoint_event_timestamp"
         const val APPROACH_CHANNEL = "wakepoint_geofence_approach"
         const val ALARM_CHANNEL = "wakepoint_geofence_alarm"
         const val APPROACH_NOTIFICATION_ID = 1002

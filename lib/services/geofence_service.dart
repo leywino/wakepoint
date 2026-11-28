@@ -75,6 +75,10 @@ class GeofenceService {
     return event;
   }
 
+  Future<void> clearPendingEvent() async {
+    await _channel.invokeMethod<void>('clearPendingEvent');
+  }
+
   /// Capability information used by the UI. Platforms that do not implement
   /// the channel are reported as unsupported rather than pretending success.
   Future<GeofenceCapability> capability() async {

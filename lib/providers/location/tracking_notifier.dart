@@ -43,8 +43,15 @@ class TrackingNotifier extends _$TrackingNotifier {
   DateTime? _lastRoutePersistAt;
   final Completer<void> _ready = Completer<void>();
   Future<void>? _stopOperation;
-  bool _toggleInFlight = false;
+  Future<void>? _startOperation;
+  Future<void>? _registrationOperation;
   String? _restoringTripId;
+
+  /// Trips for which this process has already presented an arrival alarm. The
+  /// persisted `TripModel.alarmTriggered` flag is the durable guard; this set
+  /// closes the window before that write completes and stops a re-delivered
+  /// native event from ringing twice.
+  final Set<String> _alarmsDelivered = <String>{};
 
   /// Completes after notification setup and persisted-trip restoration finish.
   /// Deep links arriving during a cold start wait for this so a stop action is
@@ -62,13 +69,7 @@ class TrackingNotifier extends _$TrackingNotifier {
     });
 
     ref.listen<SettingsState>(settingsNotifierProvider, _onSettingsChanged);
-    // If the destination for the active trip disappears (or selection is
-    // cleared), the trip can no longer be monitored.
-    ref.listen<LocationState>(locationNotifierProvider, (previous, next) {
-      if (state.isTracking && next.selectedLocation == null) {
-        unawaited(stopTracking());
-      }
-    });
+    ref.listen<LocationState>(locationNotifierProvider, _onLocationsChanged);
 
     Future.microtask(() async {
       try {
@@ -146,6 +147,9 @@ class TrackingNotifier extends _$TrackingNotifier {
         }
       } else {
         final target = locations[index];
+        // Set before registering: the platform may deliver an initial ENTER
+        // immediately after `startMonitoring`/`addGeofences`, while
+        // `state.isTracking` is still false.
         _restoringTripId = target.stableId;
         ref.read(locationNotifierProvider.notifier).setSelectedLocation(index);
         try {
@@ -155,12 +159,12 @@ class TrackingNotifier extends _$TrackingNotifier {
           }
           if (!ref.mounted) return;
           // Ensure the trip record exists after process death.
-          ref.read(tripNotifierProvider.notifier).startTrip(target);
+          final trip = ref
+              .read(tripNotifierProvider.notifier)
+              .startTrip(target);
           state = state.copyWith(isTracking: true, activeTripId: activeTripId);
-          _startRouteRecording(
-            existing: ref.read(tripNotifierProvider).activeTrip,
-          );
-          await _syncPresence();
+          _startRouteRecording(existing: trip);
+          unawaited(_syncPresence());
         } catch (error, stackTrace) {
           ErrorHandler.report(
             error,
@@ -177,30 +181,54 @@ class TrackingNotifier extends _$TrackingNotifier {
       }
     }
 
-    try {
-      final pendingEvent = await _geofence.consumePendingEvent();
-      if (pendingEvent != null) await _handleGeofenceEvent(pendingEvent);
-      _restoringTripId = null;
-    } catch (error, stackTrace) {
-      ErrorHandler.report(
-        error,
-        stackTrace: stackTrace,
-        tag: 'TrackingNotifier',
-      );
-    }
-
+    // Replay only after restoration has settled. Re-registration no longer
+    // destroys the native pending event, so an arrival that happened while
+    // this process was dead reaches _handleGeofenceEvent below.
     _restoringTripId = null;
+    await _replayPendingEvents();
+    if (!ref.mounted) return;
+
     _onAlarmNotificationTap();
-    await _syncPresence();
+    unawaited(_syncPresence());
   }
 
+  /// Drains any events the platform buffered while Dart was not running.
+  /// Bounded so a misbehaving native bridge cannot loop forever.
+  Future<void> _replayPendingEvents() async {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final Map<String, dynamic>? pending;
+      try {
+        pending = await _geofence.consumePendingEvent();
+      } catch (error, stackTrace) {
+        ErrorHandler.report(
+          error,
+          stackTrace: stackTrace,
+          tag: 'TrackingNotifier',
+        );
+        return;
+      }
+      if (pending == null) return;
+      await _handleGeofenceEvent(pending);
+      if (!ref.mounted) return;
+    }
+  }
+
+  /// Starts or stops the active trip.
+  ///
+  /// Starts are serialized through [_startOperation] so a concurrent tap, deep
+  /// link or notification action joins the in-flight transition instead of
+  /// racing it. A stop requested while a start is running waits for the start
+  /// to settle first, which prevents "registered then immediately removed but
+  /// still shown as tracking" states.
   Future<void> toggleTracking() async {
-    // A start or stop is a single state transition. Concurrent taps, deep
-    // links and notification actions must not race the geofence registration.
-    if (_toggleInFlight) return;
     final pendingStop = _stopOperation;
     if (pendingStop != null) {
       await pendingStop;
+      return;
+    }
+    final pendingStart = _startOperation;
+    if (pendingStart != null) {
+      await pendingStart;
       return;
     }
     if (state.isTracking) {
@@ -211,16 +239,29 @@ class TrackingNotifier extends _$TrackingNotifier {
     final selected = ref.read(locationNotifierProvider).selectedLocation;
     if (selected == null) return;
 
-    _toggleInFlight = true;
+    final operation = _beginStart(selected);
+    _startOperation = operation;
     try {
-      state = state.copyWith(isInitializing: true, errorMessage: null);
-      final started = await _startTracking(selected);
-      if (!ref.mounted) return;
-      if (!started) {
-        state = state.copyWith(isInitializing: false, isTracking: false);
-        return;
-      }
+      await operation;
+    } finally {
+      if (identical(_startOperation, operation)) _startOperation = null;
+    }
+  }
 
+  Future<void> _beginStart(LocationModel selected) async {
+    state = state.copyWith(isInitializing: true, errorMessage: null);
+    final started = await _startTracking(selected);
+    if (!ref.mounted) return;
+    if (!started) {
+      state = const TrackingState();
+      return;
+    }
+
+    // The native geofence is live from this point. Every persistence step
+    // below must leave the app recoverable if it fails, otherwise the native
+    // side would keep monitoring while the UI (and next cold start) believe no
+    // trip exists.
+    try {
       final tripId = _tripIdFor(selected);
       await _locationRepository.saveActiveTripId(tripId);
       if (!ref.mounted) return;
@@ -236,9 +277,23 @@ class TrackingNotifier extends _$TrackingNotifier {
         lastKnownPosition: state.lastKnownPosition,
       );
       _startRouteRecording();
-      await _syncPresence();
-    } finally {
-      _toggleInFlight = false;
+      // Presentation is best-effort. Awaiting a widget/Live Activity channel
+      // here would let a slow native reply delay — or block — a stop request.
+      unawaited(_syncPresence());
+    } catch (error, stackTrace) {
+      ErrorHandler.report(
+        error,
+        stackTrace: stackTrace,
+        tag: 'TrackingNotifier',
+      );
+      await _safeRemoveGeofence();
+      await _clearActiveTripId();
+      final stale = ref.read(tripNotifierProvider).activeTrip;
+      if (stale != null && stale.isActive) {
+        await ref.read(tripNotifierProvider.notifier).cancelActiveTrip();
+      }
+      if (ref.mounted) state = const TrackingState();
+      Fluttertoast.showToast(msg: ErrorHandler.userMessage(error));
     }
   }
 
@@ -310,6 +365,13 @@ class TrackingNotifier extends _$TrackingNotifier {
   /// Stops the active trip. Idempotent: overlapping callers share one cleanup
   /// operation, so trip history can never be completed twice.
   Future<void> stopTracking({bool recordCancellation = true}) {
+    final pendingStart = _startOperation;
+    if (pendingStart != null) {
+      // Let the registration settle, then stop what it actually started.
+      return pendingStart.whenComplete(
+        () => stopTracking(recordCancellation: recordCancellation),
+      );
+    }
     final existing = _stopOperation;
     if (existing != null) return existing;
     final operation = _stopTracking(recordCancellation: recordCancellation);
@@ -331,6 +393,9 @@ class TrackingNotifier extends _$TrackingNotifier {
 
     await _clearActiveTripId();
     await _safeRemoveGeofence();
+    // `remove` normally clears this natively; be explicit so a failed native
+    // removal cannot replay a stale arrival on the next launch.
+    await _geofence.clearPendingEvent();
     try {
       await _notifications.cancelTrackingNotification();
       await _notifications.cancelAlarmNotification();
@@ -355,9 +420,7 @@ class TrackingNotifier extends _$TrackingNotifier {
       }
     }
     await ref.read(alarmNotifierProvider.notifier).dismiss();
-    if (recordCancellation) {
-      await _syncPresence();
-    }
+    if (recordCancellation) unawaited(_syncPresence());
   }
 
   /// Called by screens when the app resumes, so a snoozed alarm that came due
@@ -383,6 +446,15 @@ class TrackingNotifier extends _$TrackingNotifier {
   Future<void> _safeRemoveGeofence() async {
     try {
       await _geofence.remove();
+    } catch (error, stackTrace) {
+      ErrorHandler.report(
+        error,
+        stackTrace: stackTrace,
+        tag: 'TrackingNotifier',
+      );
+    }
+    try {
+      await _geofence.clearPendingEvent();
     } catch (error, stackTrace) {
       ErrorHandler.report(
         error,
@@ -550,14 +622,7 @@ class TrackingNotifier extends _$TrackingNotifier {
         previous.notificationDistanceThresholdKm !=
             next.notificationDistanceThresholdKm;
     if (thresholdChanged) {
-      _registerGeofence(target)
-          .catchError((Object error, StackTrace stackTrace) {
-            ErrorHandler.report(
-              error,
-              stackTrace: stackTrace,
-              tag: 'TrackingNotifier',
-            );
-          });
+      unawaited(_reregisterGeofence(target));
     }
 
     if (previous.enablePersistentNotification !=
@@ -586,6 +651,61 @@ class TrackingNotifier extends _$TrackingNotifier {
     }
   }
 
+  /// Serializes re-registration requests so two quick settings or destination
+  /// edits cannot interleave `remove` and `add` on the native side.
+  Future<void> _reregisterGeofence(LocationModel target) {
+    final previous = _registrationOperation ?? Future<void>.value();
+    final operation = previous.then((_) async {
+      if (!ref.mounted) return;
+      try {
+        await _registerGeofence(target);
+      } catch (error, stackTrace) {
+        ErrorHandler.report(
+          error,
+          stackTrace: stackTrace,
+          tag: 'TrackingNotifier',
+        );
+        Fluttertoast.showToast(
+          msg: 'Could not update destination monitoring. Stop and restart the trip.',
+        );
+      }
+    });
+    _registrationOperation = operation.whenComplete(() {
+      if (identical(_registrationOperation, operation)) {
+        _registrationOperation = null;
+      }
+    });
+    return _registrationOperation!;
+  }
+
+  /// Keeps the geofence aligned with the saved destination while tracking.
+  /// Removing the selected destination, or clearing the selection, ends the
+  /// trip so the UI never claims to monitor a destination that is gone.
+  void _onLocationsChanged(LocationState? previous, LocationState next) {
+    if (!state.isTracking) return;
+    if (next.selectedLocation == null) {
+      unawaited(stopTracking());
+      return;
+    }
+    final target = _activeTarget();
+    if (target == null) return;
+
+    final previousMatches = previous?.locations.where(
+      (location) => location.stableId == target.stableId,
+    );
+    final old = (previousMatches == null || previousMatches.isEmpty)
+        ? null
+        : previousMatches.first;
+    if (old == null) return;
+
+    final geometryChanged =
+        old.latitude != target.latitude ||
+        old.longitude != target.longitude ||
+        old.radius != target.radius ||
+        old.name != target.name;
+    if (geometryChanged) unawaited(_reregisterGeofence(target));
+  }
+
   LocationModel? _activeTarget() {
     final locations = ref.read(locationNotifierProvider).locations;
     final tripId = state.activeTripId;
@@ -609,7 +729,8 @@ class TrackingNotifier extends _$TrackingNotifier {
       return;
     }
 
-    final activeTripId = state.activeTripId ?? _restoringTripId;
+    final restoringTripId = _restoringTripId;
+    final activeTripId = state.activeTripId ?? restoringTripId;
     if (activeTripId == null) {
       log(
         'Ignoring geofence event without an active destination.',
@@ -626,19 +747,24 @@ class TrackingNotifier extends _$TrackingNotifier {
       return;
     }
 
+    // During restoration the platform can deliver an immediate ENTER before
+    // `isTracking` has been set. Treat that event as part of the trip being
+    // restored instead of dropping the one arrival that matters.
+    final tracking = state.isTracking || restoringTripId != null;
+
     if (event.isApproach) {
-      if (!state.isTracking) return;
+      if (!tracking) return;
       state = state.copyWith(
         isApproaching: true,
         lastEventDistanceMeters: event.distanceMeters,
-        lastEventAt: DateTime.now(),
+        lastEventAt: event.timestamp,
       );
-      await _syncPresence();
+      unawaited(_syncPresence());
       return;
     }
 
     if (!event.isArrival) return;
-    if (!state.isTracking) {
+    if (!tracking) {
       log(
         'Received destination arrival without an active trip.',
         tag: 'TrackingNotifier',
@@ -653,13 +779,38 @@ class TrackingNotifier extends _$TrackingNotifier {
       );
       return;
     }
+
+    if (_hasDeliveredAlarm(activeTripId)) {
+      log(
+        'Ignoring a repeated arrival for trip $activeTripId; an alarm was '
+        'already delivered.',
+        tag: 'TrackingNotifier',
+      );
+      // Acknowledge the duplicate so it cannot be replayed on a cold start.
+      await _geofence.clearPendingEvent();
+      return;
+    }
+
+    _alarmsDelivered.add(activeTripId);
     state = state.copyWith(
       isApproaching: false,
       lastEventDistanceMeters: event.distanceMeters,
-      lastEventAt: DateTime.now(),
+      lastEventAt: event.timestamp,
     );
     ref.read(alarmNotifierProvider.notifier).trigger(target);
-    await _syncPresence();
+    // Ack only after the alarm state exists, so a crash between the native
+    // event and this point still replays the arrival on the next launch.
+    await _geofence.clearPendingEvent();
+    unawaited(_syncPresence());
+  }
+
+  /// True when this trip has already produced an alarm, either in this process
+  /// or before a restart (`TripModel.alarmTriggered` is persisted).
+  bool _hasDeliveredAlarm(String tripId) {
+    if (_alarmsDelivered.contains(tripId)) return true;
+    final trip = ref.read(tripNotifierProvider).activeTrip;
+    if (trip == null || !trip.alarmTriggered) return false;
+    return trip.destinationId == null || trip.destinationId == tripId;
   }
 
   Future<void> _syncPresence() async {

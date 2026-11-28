@@ -13,6 +13,12 @@ const int trackingNotificationId = 1;
 const int alarmNotificationId = 0;
 const int snoozeNotificationId = 2;
 
+/// Notification ids posted by the Android geofence receiver. Cancelling them
+/// from Dart is what stops a ringing arrival when the user snoozes or because
+/// the trip ended through another path.
+const int kGeofenceAlarmNotificationId = 1000;
+const int kGeofenceApproachNotificationId = 1002;
+
 const String kAlarmNotificationCategory = 'wakepoint_alarm';
 const String kStopTrackingActionId = 'STOP_TRACKING';
 
@@ -28,6 +34,10 @@ abstract class NotificationService {
   Future<void> cancelTrackingNotification();
 
   Future<void> cancelAlarmNotification();
+
+  /// Removes the native arrival/approach notifications posted by the platform
+  /// geofence receiver. No-op on platforms that do not post them.
+  Future<void> cancelArrivalNotification();
 
   /// Schedules a platform notification so snooze works even when the app is
   /// suspended. Returns the time the alert is expected to fire.
@@ -169,6 +179,21 @@ class LocalNotificationService implements NotificationService {
     } catch (error, stackTrace) {
       throw NotificationException(
         'Unable to cancel the alarm notification',
+        cause: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelArrivalNotification() async {
+    if (_isApple) return;
+    try {
+      await _plugin.cancel(id: kGeofenceAlarmNotificationId);
+      await _plugin.cancel(id: kGeofenceApproachNotificationId);
+    } catch (error, stackTrace) {
+      throw NotificationException(
+        'Unable to clear the arrival notification',
         cause: error,
         stackTrace: stackTrace,
       );

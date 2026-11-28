@@ -68,6 +68,18 @@ class AlarmNotifier extends _$AlarmNotifier {
         destination: destination,
         delay: duration,
       );
+      // The platform arrival notification is still posted at this point. It
+      // must not keep ringing or sit in the shade while the user waits for the
+      // snoozed alert.
+      try {
+        await _notifications.cancelArrivalNotification();
+      } catch (error, stackTrace) {
+        ErrorHandler.report(
+          error,
+          stackTrace: stackTrace,
+          tag: 'AlarmNotifier',
+        );
+      }
       state = AlarmState(
         isActive: false,
         destination: destination,
@@ -106,6 +118,7 @@ class AlarmNotifier extends _$AlarmNotifier {
     if (!state.isActive && state.snoozeUntil == null) return;
     try {
       await _notifications.cancelSnooze();
+      await _notifications.cancelArrivalNotification();
     } catch (error, stackTrace) {
       ErrorHandler.report(error, stackTrace: stackTrace, tag: 'AlarmNotifier');
     }
