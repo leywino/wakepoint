@@ -4,14 +4,15 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/models/location_model.dart';
 import 'package:wakepoint/providers/app_providers.dart';
+import 'package:wakepoint/services/storage_keys.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 import 'package:wakepoint/utils/id_generator.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 part 'location_repository.g.dart';
 
-const String _savedLocationsKey = 'saved_locations';
-const String _activeTripKey = 'active_trip_created_at';
+const String _savedLocationsKey = kSavedLocationsKey;
+const String _activeTripKey = kActiveLocationTripKey;
 
 /// Bump when the shape of the stored locations document changes. The reader
 /// keeps accepting the legacy bare-list format indefinitely.

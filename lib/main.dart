@@ -16,6 +16,7 @@ import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/permissions/permission_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/services/diagnostic_navigator_observer.dart';
+import 'package:wakepoint/services/storage_schema.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 void main() {
@@ -31,6 +32,22 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       await initializeDiagnostics(prefs);
+      // Never let a storage migration abort startup: the result is recorded
+      // and the reading repositories tolerate legacy/corrupt values.
+      final migration = await StorageMigrator(prefs).migrate();
+      if (migration.changed) {
+        log(
+          'Storage migrated from v${migration.fromVersion} to '
+          'v${migration.toVersion}.',
+          tag: 'Startup',
+        );
+      }
+      if (!migration.ok) {
+        log(
+          'Storage migration did not complete: ${migration.error}',
+          tag: 'Startup',
+        );
+      }
       await flushDiagnostics();
 
       runApp(

@@ -4,13 +4,14 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakepoint/models/trip_model.dart';
 import 'package:wakepoint/providers/app_providers.dart';
+import 'package:wakepoint/services/storage_keys.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 part 'trip_repository.g.dart';
 
-const String _tripHistoryKey = 'trip_history';
-const String _activeTripKey = 'active_trip';
+const String _tripHistoryKey = kTripHistoryKey;
+const String _activeTripKey = kActiveTripKey;
 
 /// Bump when the stored trip document changes. The reader still accepts the
 /// legacy bare-list format and individually tolerates malformed records.
