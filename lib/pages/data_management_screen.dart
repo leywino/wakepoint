@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,8 +16,15 @@ import 'package:wakepoint/providers/trip/trip_notifier.dart';
 import 'package:wakepoint/services/data_transfer_service.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 
+/// Reads a backup file chosen by the user. Injected in tests; the default
+/// implementation opens the system picker.
+typedef BackupFileReader = Future<Uint8List?> Function();
+
 class DataManagementScreen extends ConsumerStatefulWidget {
-  const DataManagementScreen({super.key});
+  const DataManagementScreen({super.key, this.readBackupFile});
+
+  /// Test seam for the file picker. Production uses [FilePicker].
+  final BackupFileReader? readBackupFile;
 
   @override
   ConsumerState<DataManagementScreen> createState() =>
@@ -261,13 +269,8 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
       _lastWasError = false;
     });
     try {
-      final picked = await FilePicker.pickFiles(
-        dialogTitle: 'Choose a WakePoint backup',
-        type: FileType.custom,
-        allowedExtensions: const ['json'],
-      );
-      if (picked.isEmpty) return;
-      final bytes = await picked.first.readAsBytes();
+      final bytes = await (widget.readBackupFile?.call() ?? _pickBackup());
+      if (bytes == null) return;
       // Check the size before decoding so an oversized file cannot exhaust
       // memory on the way in.
       if (bytes.length > kMaxImportBytes) {
@@ -319,6 +322,16 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<Uint8List?> _pickBackup() async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: 'Choose a WakePoint backup',
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (picked.isEmpty) return null;
+    return picked.first.readAsBytes();
   }
 
   Future<bool?> _chooseStrategy(ParsedImport parsed) {
