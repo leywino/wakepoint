@@ -4,6 +4,7 @@ import 'package:wakepoint/providers/permissions/permission_repository.dart';
 import 'package:wakepoint/providers/permissions/permission_state.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/utils/error_handler.dart';
+import 'package:wakepoint/utils/logger.dart';
 
 part 'permission_notifier.g.dart';
 
@@ -46,18 +47,27 @@ class PermissionNotifier extends _$PermissionNotifier {
 
   Future<PermissionRequestResult> requestLocation() async {
     final result = await _repository.requestLocationAlways();
+    log(
+      'Location permission result: ${result.name}',
+      tag: 'PermissionNotifier',
+    );
     await refresh();
     return result;
   }
 
   Future<PermissionRequestResult> requestNotification() async {
     final result = await _repository.requestNotification();
+    log(
+      'Notification permission result: ${result.name}',
+      tag: 'PermissionNotifier',
+    );
     await refresh();
     return result;
   }
 
   Future<PermissionRequestResult> requestBatteryOptimization() async {
     final result = await _repository.requestBatteryOptimization();
+    log('Battery permission result: ${result.name}', tag: 'PermissionNotifier');
     await refresh();
     return result;
   }

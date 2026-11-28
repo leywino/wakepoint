@@ -66,7 +66,9 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
   @override
   void initState() {
     super.initState();
+    logHere('Opening destination picker');
     _restoreFromModel();
+    logHere('Picker initialized (editing=${_isEditing ? 'yes' : 'no'})');
     _resolveAddressForSelection();
   }
 
@@ -114,6 +116,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
 
     _GeocodedAddress? result;
     try {
+      logHere('Reverse geocoding started');
       final geocoding = _geocoding ??= Geocoding();
       final placemarks = await geocoding.placemarkFromCoordinates(
         selection.latitude,
@@ -122,6 +125,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
       if (placemarks.isNotEmpty) {
         result = _GeocodedAddress.fromPlacemark(placemarks.first);
       }
+      logHere('Reverse geocoding finished (results=${placemarks.length})');
     } catch (error) {
       logHere('Reverse geocoding failed: $error');
     }
@@ -286,7 +290,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
                   radius: _radius,
                   currentPosition: widget.initialPosition,
                   showRecenterControl: true,
-                  onMapCreated: (_) {},
+                  onMapCreated: (_) => logHere('Map controller attached'),
                   onTap: _onMapTap,
                   mapPadding: EdgeInsets.only(
                     top: MediaQuery.paddingOf(context).top + 84,

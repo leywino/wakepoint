@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,23 +15,32 @@ import 'package:wakepoint/pages/permission_screen.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/permissions/permission_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
+import 'package:wakepoint/services/diagnostic_navigator_observer.dart';
+import 'package:wakepoint/utils/logger.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  tzdata.initializeTimeZones();
-  try {
-    await FlutterDisplayMode.setHighRefreshRate();
-  } catch (_) {
-    // Not supported on every platform (e.g. iOS). Safe to ignore.
-  }
+void main() {
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      tzdata.initializeTimeZones();
+      try {
+        await FlutterDisplayMode.setHighRefreshRate();
+      } catch (_) {
+        // Not supported on every platform (e.g. iOS). Safe to ignore.
+      }
 
-  final prefs = await SharedPreferences.getInstance();
+      final prefs = await SharedPreferences.getInstance();
+      await initializeDiagnostics(prefs);
 
-  runApp(
-    ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-      child: const MyApp(),
-    ),
+      runApp(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: const MyApp(),
+        ),
+      );
+    },
+    (error, stackTrace) =>
+        logError(error, stackTrace, context: 'Unhandled zone error'),
   );
 }
 
@@ -49,6 +60,7 @@ class MyApp extends ConsumerWidget {
       darkTheme: WakeTheme.dark(),
       themeAnimationDuration: AppMotionTokens.normal,
       themeAnimationCurve: AppMotionTokens.standard,
+      navigatorObservers: [DiagnosticNavigatorObserver()],
       builder: (context, child) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return AnnotatedRegion<SystemUiOverlayStyle>(

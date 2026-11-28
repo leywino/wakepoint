@@ -114,7 +114,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
     if (lat == null || lng == null) return false;
     if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
 
-    logHere('Manual coordinates detected: $lat, $lng');
+    logHere('Manual coordinates detected');
     widget.onManualLatLngDetected?.call(lat, lng);
     _hideOverlay();
     return true;
@@ -128,7 +128,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
       final area = plusCode.decode();
       final lat = area.center.latitude;
       final lng = area.center.longitude;
-      logHere('Plus code decoded: $lat, $lng');
+      logHere('Plus code decoded');
       widget.onManualLatLngDetected?.call(lat, lng);
       _hideOverlay();
       return true;
@@ -177,6 +177,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
     final requestId = ++_requestId;
     _cancelToken = token;
 
+    logHere('Search requested (query length ${query.length})');
     setState(() {
       _isLoading = true;
       _error = null;
@@ -193,6 +194,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
         cancelToken: token,
       );
       if (!mounted || requestId != _requestId) return;
+      logHere('Search finished (results=${places.length})');
       setState(() {
         _isLoading = false;
         _places = places;

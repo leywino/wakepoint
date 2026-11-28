@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/design/app_colors.dart';
 import 'package:wakepoint/design/app_tokens.dart';
@@ -18,6 +19,7 @@ import 'package:wakepoint/providers/permissions/permission_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
+import 'package:wakepoint/services/map_availability.dart';
 import 'package:wakepoint/utils/logger.dart';
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
@@ -29,11 +31,15 @@ class DiagnosticsScreen extends ConsumerStatefulWidget {
 
 class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   GeofenceCapability? _capability;
+  bool? _mapConfigured;
 
   @override
   void initState() {
     super.initState();
     _loadCapability();
+    MapAvailability.isConfigured().then((configured) {
+      if (mounted) setState(() => _mapConfigured = configured);
+    });
   }
 
   Future<void> _loadCapability() async {
@@ -64,6 +70,11 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             icon: const Icon(Icons.copy_all_rounded),
             onPressed: () =>
                 _copyReport(settings, locations.length, trips.history.length),
+          ),
+          IconButton(
+            tooltip: 'Share diagnostics log',
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: _shareLogs,
           ),
         ],
       ),
@@ -148,6 +159,14 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             _row('Version', kAppVersion),
             _row('Platform', defaultTargetPlatform.name),
             _row('Onboarding complete', '${settings.onboardingCompleted}'),
+            _row(
+              'Map services',
+              _mapConfigured == null
+                  ? 'checking…'
+                  : _mapConfigured!
+                  ? 'configured'
+                  : 'missing API key',
+            ),
           ]),
           AppSpace.hXl,
           _section('Tracking'),
@@ -225,6 +244,15 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.ios_share_rounded),
+              title: const Text('Share diagnostic log'),
+              subtitle: const Text(
+                'Persisted breadcrumbs, redacted, capped at 400 lines',
+              ),
+              onTap: _shareLogs,
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.delete_sweep_outlined),
               title: const Text('Clear diagnostics logs'),
               onTap: () {
@@ -256,6 +284,20 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _shareLogs() async {
+    try {
+      final file = await createDiagnosticReportFile();
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'text/plain')],
+          subject: 'WakePoint diagnostics',
+        ),
+      );
+    } catch (_) {
+      Fluttertoast.showToast(msg: 'Could not create the log file.');
+    }
   }
 
   Widget _checkPill(String label, String value, bool ok) {
