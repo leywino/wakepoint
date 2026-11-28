@@ -31,6 +31,7 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       await initializeDiagnostics(prefs);
+      await flushDiagnostics();
 
       runApp(
         ProviderScope(

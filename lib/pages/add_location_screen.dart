@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -69,6 +70,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
     logHere('Opening destination picker');
     _restoreFromModel();
     logHere('Picker initialized (editing=${_isEditing ? 'yes' : 'no'})');
+    unawaited(flushDiagnostics());
     _resolveAddressForSelection();
   }
 
