@@ -173,7 +173,5 @@ const String kMethodChannelAlarm = 'com.leywin.wakepoint/alarm';
 const String kMethodChannelTone = 'com.leywin.wakepoint/tone';
 
 //  APIs
-const String baseUrlOla = 'https://api.olamaps.io';
-const String endpointAutocomplete = '$baseUrlOla/places/v1/autocomplete';
 const String baseUrlGoogle = 'https://places.googleapis.com';
 const String googlePlacesSearchEndpoint = '$baseUrlGoogle/v1/places:searchText';
