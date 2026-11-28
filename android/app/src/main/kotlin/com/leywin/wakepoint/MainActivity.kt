@@ -467,7 +467,8 @@ class MainActivity : FlutterActivity() {
                 NotificationManagerCompat.from(this).areNotificationsEnabled(),
             "exactAlarmsAllowed" to (
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    notificationManager.canScheduleExactNotifications()
+                    getSystemService(android.app.AlarmManager::class.java)
+                        .canScheduleExactAlarms()
                 ),
             "lastEventAt" to lastEventAt.takeIf { it > 0 },
         )
