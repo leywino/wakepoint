@@ -59,7 +59,7 @@ final class TrackingNotifierProvider
   }
 }
 
-String _$trackingNotifierHash() => r'8908a58f93f4bbd102daad25dbd296264269271a';
+String _$trackingNotifierHash() => r'5f3bf303012537d912ea786a74ff6a17db69d44f';
 
 /// Owns the active trip lifecycle: starting/stopping monitoring, restoring a
 /// trip after a cold start, and translating geofence events into alarms.

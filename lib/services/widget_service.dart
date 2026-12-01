@@ -4,8 +4,7 @@ import 'package:wakepoint/utils/logger.dart';
 
 part 'widget_service.g.dart';
 
-/// Keeps the Android home-screen widget in sync with persisted trip state.
-/// iOS has no equivalent; its Live Activity is a separate service.
+/// Widget sync. iOS uses Live Activity instead.
 abstract class WidgetService {
   Future<void> update({
     required bool isTracking,

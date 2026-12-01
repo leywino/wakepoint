@@ -2,9 +2,7 @@ import 'dart:math';
 
 final Random _random = Random.secure();
 
-/// Returns an RFC 4122 version 4 UUID. Used for stable destination and trip
-/// identifiers so persistence, deep links and widget/Live Activity state all
-/// refer to the same record.
+/// Generates RFC 4122 UUID for stable IDs.
 String generateId() {
   final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -15,10 +13,7 @@ String generateId() {
       '${hex.substring(20)}';
 }
 
-/// Deterministic identifier for records created before UUIDs were introduced.
-/// The value is stable across launches, which is what restoration needs. The
-/// name and coordinates are always included so two destinations created in the
-/// same instant cannot collide.
+/// Legacy deterministic ID. Stable across launches; includes name/coords.
 String legacyIdFor(
   DateTime? createdAt,
   String name,

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wakepoint/design/app_tokens.dart';
+import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/design/widgets/wake_components.dart';
 import 'package:wakepoint/models/trip_model.dart';
 import 'package:wakepoint/providers/location/location_notifier.dart';
@@ -45,7 +46,7 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
     final hasRoutes = trips.any((trip) => trip.hasRoute);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Data & backup')),
+      appBar: AppBar(title: const Text(eyebrowYourData)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.screen,
@@ -55,7 +56,7 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
         ),
         children: [
           const WakeSectionHeader(
-            eyebrow: 'Your data',
+            eyebrow: eyebrowYourData,
             title: 'Back up and restore',
             subtitle:
                 'Plain JSON files with your destinations and trip history. '
@@ -141,9 +142,7 @@ class _DataManagementScreenState extends ConsumerState<DataManagementScreen> {
                 ),
                 AppSpace.hXs,
                 Text(
-                  'Import validates the complete file before writing anything. '
-                  'Duplicates are skipped by default; replacing existing data '
-                  'is an explicit choice.',
+                  msgImportValidates,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.4,

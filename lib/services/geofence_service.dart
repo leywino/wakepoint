@@ -2,11 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:wakepoint/models/geofence.dart';
 import 'package:wakepoint/utils/logger.dart';
 
-/// Bridges Flutter to the platform geofencing implementation.
-///
-/// Android uses Play Services geofencing; iOS uses Core Location region
-/// monitoring. Both expose the same method-channel contract so the rest of the
-/// app does not branch on the platform.
+/// Bridges Flutter to platform geofencing. Android Play Services, iOS Core Location.
 class GeofenceService {
   static const MethodChannel _channel = MethodChannel(
     'com.leywin.wakepoint/geofencing',
@@ -74,6 +70,8 @@ class GeofenceService {
     );
     return event;
   }
+
+  /// Drops the native event only after the Dart state machine accepted it.
 
   Future<void> clearPendingEvent() async {
     await _channel.invokeMethod<void>('clearPendingEvent');

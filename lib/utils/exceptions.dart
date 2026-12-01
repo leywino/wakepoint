@@ -42,12 +42,24 @@ class NotificationException extends WakePointException {
   const NotificationException(super.message, {super.cause, super.stackTrace});
 }
 
+class NotificationPermissionException extends WakePointException {
+  const NotificationPermissionException(
+    super.message, {
+    super.cause,
+    super.stackTrace,
+  });
+}
+
 class StorageException extends WakePointException {
   const StorageException(super.message, {super.cause, super.stackTrace});
 }
 
 class AlarmException extends WakePointException {
   const AlarmException(super.message, {super.cause, super.stackTrace});
+}
+
+class PlaceSearchException extends WakePointException {
+  const PlaceSearchException(super.message, {super.cause, super.stackTrace});
 }
 
 class DataTransferException extends WakePointException {

@@ -114,7 +114,7 @@ class TripDetailScreen extends ConsumerWidget {
                   label: 'Started',
                   value:
                       '${formatTripDate(trip.startedAt)} · '
-                      '${formatTripTime(trip.startedAt)}',
+                      '${formatTripTimeFor(context, trip.startedAt)}',
                 ),
                 const Divider(height: 1),
                 _DetailRow(
@@ -122,7 +122,7 @@ class TripDetailScreen extends ConsumerWidget {
                   label: 'Ended',
                   value: trip.endedAt == null
                       ? 'Still in progress'
-                      : formatTripTime(trip.endedAt!),
+                      : formatTripTimeFor(context, trip.endedAt!),
                 ),
               ],
             ),
@@ -133,7 +133,7 @@ class TripDetailScreen extends ConsumerWidget {
           _TimelineTile(
             icon: Icons.play_circle_outline_rounded,
             title: 'Trip started',
-            subtitle: formatTripTime(trip.startedAt),
+            subtitle: formatTripTimeFor(context, trip.startedAt),
             done: true,
           ),
           _TimelineTile(
@@ -151,7 +151,7 @@ class TripDetailScreen extends ConsumerWidget {
                 : 'Trip ended',
             subtitle: trip.endedAt == null
                 ? 'Still in progress'
-                : formatTripTime(trip.endedAt!),
+                : formatTripTimeFor(context, trip.endedAt!),
             done: trip.endedAt != null,
             isLast: true,
           ),
@@ -327,7 +327,7 @@ class _StatusBanner extends StatelessWidget {
       message:
           '${formatTripDuration(trip.duration)} · started '
           '${formatTripDate(trip.startedAt)} at '
-          '${formatTripTime(trip.startedAt)}',
+          '${formatTripTimeFor(context, trip.startedAt)}',
       action: WakeStatusPill(
         label: trip.status.label,
         color: color,

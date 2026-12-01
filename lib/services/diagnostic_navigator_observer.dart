@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/utils/logger.dart';
 
-/// Records route transitions as breadcrumbs without touching navigation
-/// behavior. Route arguments are intentionally not logged.
+/// Records breadcrumbs without touching navigation. Route arguments not logged.
 class DiagnosticNavigatorObserver extends NavigatorObserver {
   String _name(Route<dynamic>? route) {
     if (route == null) return 'none';

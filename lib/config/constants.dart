@@ -4,9 +4,12 @@ export 'constant_assets.dart';
 export 'constant_sizes.dart';
 export 'constant_strings.dart';
 
-/// Keep in sync with the `version` field in pubspec.yaml (the release
-/// workflow reads that field).
+/// Version sync with pubspec.yaml
 const String kAppVersion = '0.7.1';
+
+/// Upper bound for a single foreground location fix. Shared by the trip start
+/// preflight and the home screen so neither can spin forever on a hostile GPS.
+const Duration kLocationFixTimeout = Duration(seconds: 25);
 
 const String kDefaultFont = 'Poppins';
 const String googlePlacesApiKey = String.fromEnvironment(

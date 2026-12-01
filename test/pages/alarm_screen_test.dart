@@ -26,11 +26,13 @@ void main() {
   Future<ProviderContainer> pumpAlarm(
     WidgetTester tester, {
     bool trigger = false,
+    FakeSettingsRepository? settingsRepository,
   }) async {
     final container = createTestContainer(
       alarmService: alarmService,
       notificationService: notificationService,
       geofenceRepository: geofenceRepository,
+      settingsRepository: settingsRepository,
     );
     addTearDown(container.dispose);
 
@@ -106,6 +108,35 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
     expect(find.text(msgWakeUpNearStop), findsOneWidget);
+  });
+
+  testWidgets('shows the arrival radius in imperial units', (tester) async {
+    await pumpAlarm(
+      tester,
+      trigger: true,
+      settingsRepository: FakeSettingsRepository(
+        SettingsState.defaults().copyWith(
+          preferredUnitSystem: UnitSystem.imperial,
+        ),
+      ),
+    );
+
+    expect(find.textContaining('164 yd'), findsOneWidget);
+  });
+
+  testWidgets('stops audio when backgrounded and resumes an active alarm', (
+    tester,
+  ) async {
+    await pumpAlarm(tester, trigger: true);
+    expect(alarmService.startCount, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(alarmService.stopCount, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(alarmService.startCount, 2);
   });
 
   testWidgets('stop button dismisses the alarm', (tester) async {

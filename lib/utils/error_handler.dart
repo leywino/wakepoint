@@ -40,6 +40,10 @@ class ErrorHandler {
     if (error is GeofenceRegistrationException) {
       return 'Could not start destination monitoring. Please try again.';
     }
+    if (error is NotificationPermissionException) {
+      return 'Notifications are off, so the alarm cannot reach you. '
+          'Turn them on and start the trip again.';
+    }
     if (error is NotificationException) {
       return 'Notifications are unavailable. Check your permission settings.';
     }

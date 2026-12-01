@@ -19,10 +19,12 @@ import 'package:wakepoint/providers/location/location_notifier.dart';
 import 'package:wakepoint/providers/location/location_state.dart';
 import 'package:wakepoint/providers/location/tracking_notifier.dart';
 import 'package:wakepoint/providers/location/tracking_state.dart';
+import 'package:wakepoint/providers/permissions/permission_repository.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/services/deep_link_service.dart';
 import 'package:wakepoint/utils/error_handler.dart';
+import 'package:wakepoint/utils/radius_calculator.dart';
 import 'package:wakepoint/utils/unit_converter.dart';
 
 /// Application home: the active trip overview plus saved destinations.
@@ -138,17 +140,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   // NAVIGATION
 
   Future<void> _openAddLocation() async {
-    var position = _initialPosition;
-    if (position == null) {
-      await _fetchInitialPosition(announce: true);
-      if (!mounted) return;
-      position = _initialPosition;
-    }
-    if (position == null) return;
+    // Never gate the picker on a GPS fix: search, coordinates and Plus Codes
+    // all work without one. The map falls back to the last known position or
+    // a world view, and the picker autofocuses search.
+    final position =
+        _initialPosition ??
+        ref.read(trackingNotifierProvider).lastKnownPosition;
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (context) => AddLocationScreen(initialPosition: position),
+        builder: (context) => AddLocationScreen(
+          initialPosition: position,
+          locationError: _locationError,
+        ),
       ),
     );
   }
@@ -263,7 +267,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep'),
+            child: const Text(btnKeep),
           ),
           FilledButton.icon(
             style: FilledButton.styleFrom(
@@ -272,7 +276,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             onPressed: () => Navigator.of(context).pop(true),
             icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Delete'),
+            label: const Text(btnDelete),
           ),
         ],
       ),
@@ -305,7 +309,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Rename destination'),
+        title: const Text(titleRenameDestination),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -323,7 +327,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               final text = controller.text.trim();
               if (text.isNotEmpty) Navigator.of(context).pop(text);
             },
-            child: const Text('Save name'),
+            child: const Text(btnSaveName),
           ),
         ],
       ),
@@ -357,7 +361,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     try {
       final position = await ref
           .read(locationServiceProvider)
-          .getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+          .getCurrentPosition(desiredAccuracy: LocationAccuracy.high)
+          .timeout(kLocationFixTimeout);
       if (!mounted) return;
       setState(() {
         _initialPosition = position;
@@ -550,6 +555,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   title: 'Tracking stopped',
                   message: trackingState.errorMessage!,
                   dense: true,
+                  action:
+                      trackingState.errorKind ==
+                          TrackingErrorKind.notificationPermission
+                      ? TextButton(
+                          onPressed: () async {
+                            await ref
+                                .read(permissionsRepositoryProvider)
+                                .openAppSettingsPage();
+                          },
+                          child: const Text(btnOpenSettingsLink),
+                        )
+                      : TextButton(
+                          onPressed: () => _onPrimaryTripAction(target),
+                          child: const Text(btnTryAgain),
+                        ),
                 ),
                 AppSpace.hSm,
               ],
@@ -563,15 +583,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
               AppSpace.hXl,
               WakeSectionHeader(
-                eyebrow: 'Destinations',
+                eyebrow: eyebrowDestinations,
                 title: _isSelectionMode
-                    ? 'Choose destinations'
-                    : 'Your destinations',
+                    ? titleChooseDestinations
+                    : titleYourDestinations,
                 subtitle: locations.isEmpty
                     ? null
                     : _isSelectionMode
-                    ? 'Select more places or use an action below.'
-                    : 'Tap to choose a trip · Long press to manage',
+                    ? subtitleSelectMorePlaces
+                    : subtitleTapToChooseTrip,
                 trailing: WakeStatusPill(
                   label: '${locations.length}',
                   color: Theme.of(context).colorScheme.primary,
@@ -594,7 +614,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               action: FilledButton.icon(
                 onPressed: _openAddLocation,
                 icon: const Icon(Icons.add_location_alt_outlined),
-                label: const Text('Add destination'),
+                label: const Text(btnAddDestination),
               ),
             );
           }
@@ -709,6 +729,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             target.latitude,
             target.longitude,
           );
+    final effectiveRadius = target == null
+        ? null
+        : effectiveArrivalRadius(target.radius);
 
     final showStartStop = tracking || target != null;
     final canStart = target?.isEnabled ?? false;
@@ -777,17 +800,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 _MetaChip(
                   icon: Icons.radar_rounded,
                   label: UnitConverter.formatDistanceForDisplay(
-                    target.radius,
+                    effectiveRadius!,
                     unitSystem,
                   ),
                 ),
                 if (distance != null)
                   _MetaChip(
                     icon: Icons.straighten_rounded,
-                    label: distance <= target.radius
+                    label: distance <= effectiveRadius
                         ? 'Inside arrival zone'
                         : '${UnitConverter.formatDistanceForDisplay(distance, unitSystem)} away',
-                    highlight: distance <= target.radius,
+                    highlight: distance <= effectiveRadius,
                   ),
                 if (!target.isEnabled)
                   _MetaChip(
@@ -915,7 +938,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ],
             _SelectionAction(
               icon: Icons.delete_outline_rounded,
-              label: 'Delete',
+              label: btnDelete,
               color: theme.colorScheme.error,
               onPressed: () => _deleteSelectedLocations(locationState),
             ),
@@ -1045,11 +1068,12 @@ class _DestinationCard extends StatelessWidget {
                     [
                       location.transportMode.label,
                       UnitConverter.formatDistanceForDisplay(
-                        location.radius,
+                        effectiveArrivalRadius(location.radius),
                         unitSystem,
                       ),
                       if (distanceMeters != null)
-                        distanceMeters! <= location.radius
+                        distanceMeters! <=
+                                effectiveArrivalRadius(location.radius)
                             ? 'Inside zone'
                             : '${UnitConverter.formatDistanceForDisplay(distanceMeters!, unitSystem)} away',
                     ].join(' · '),

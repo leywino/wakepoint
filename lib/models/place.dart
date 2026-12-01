@@ -1,7 +1,10 @@
+/// Destination search result.
 abstract class Place {
   String get name;
   String get address;
   double get latitude;
   double get longitude;
-  double? get rating;
+
+  /// Google Places rating, when the provider supplies one.
+  double? get rating => null;
 }

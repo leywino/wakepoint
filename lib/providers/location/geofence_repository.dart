@@ -26,6 +26,9 @@ abstract class GeofenceRepository {
 
   Future<void> openAlarmPresentationSettings();
 
+  /// Peeks at a native pending event without removing it. Dart must call
+  /// [clearPendingEvent] only after it has safely created the alarm state, so a
+  /// crash between reading and handling still replays on the next launch.
   Future<Map<String, dynamic>?> consumePendingEvent();
 
   /// Discards a native pending event after it has been handled by Dart, so a

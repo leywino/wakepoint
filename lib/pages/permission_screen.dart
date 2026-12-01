@@ -72,7 +72,7 @@ class _PermissionScreenState extends ConsumerState<PermissionScreen>
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.lock_outline_rounded),
-        title: Text('$permissionName Required'),
+        title: Text('$eyebrowStep1 $permissionName Required'),
         content: Text(msgPermissionExplanation(permissionName)),
         actions: [
           TextButton(

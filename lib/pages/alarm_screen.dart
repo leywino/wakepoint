@@ -14,7 +14,9 @@ import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/location/tracking_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/services/alarm_service.dart';
+import 'package:wakepoint/utils/radius_calculator.dart';
 import 'package:wakepoint/utils/trip_formatters.dart';
+import 'package:wakepoint/utils/unit_converter.dart';
 
 /// Full-screen wake-up alert. Designed to be understood at a glance when the
 /// user is tired: what happened, where, and the single action that stops it.
@@ -26,7 +28,7 @@ class AlarmScreen extends ConsumerStatefulWidget {
 }
 
 class _AlarmScreenState extends ConsumerState<AlarmScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulseController;
   late final AlarmService _alarmService;
   bool _handlingAction = false;
@@ -40,19 +42,43 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
       duration: const Duration(milliseconds: 1800),
     );
     _alarmService = ref.read(alarmServiceProvider);
+    WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final settings = ref.read(settingsNotifierProvider);
-      _alarmService.startAlarm(
-        enableVibration: settings.enableAlarmVibration,
-        durationSeconds: settings.alarmPlaybackDurationSeconds,
-        alarmSoundType: settings.alarmSoundType,
-        vibrationPattern: settings.alarmVibrationPattern,
-        vibrationIntensities: settings.alarmVibrationIntensities,
-        onAlarmEnd: _onAlarmEnd,
-      );
+      _startAlarmAudio();
     });
+  }
+
+  void _startAlarmAudio() {
+    if (_handlingAction) return;
+    final settings = ref.read(settingsNotifierProvider);
+    _alarmService.startAlarm(
+      enableVibration: settings.enableAlarmVibration,
+      durationSeconds: settings.alarmPlaybackDurationSeconds,
+      alarmSoundType: settings.alarmSoundType,
+      vibrationPattern: settings.alarmVibrationPattern,
+      vibrationIntensities: settings.alarmVibrationIntensities,
+      onAlarmEnd: _onAlarmEnd,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The alarm is deliberately foreground-only. Stop audio when the app is
+    // covered or backgrounded, and restart it if the user comes back to an
+    // alarm that is still active.
+    if (state == AppLifecycleState.resumed) {
+      if (mounted &&
+          !_handlingAction &&
+          ref.read(alarmNotifierProvider).isActive) {
+        _startAlarmAudio();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _alarmService.stopAlarm();
+    }
   }
 
   @override
@@ -103,6 +129,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pulseController.dispose();
     _alarmService.stopAlarm();
     super.dispose();
@@ -113,6 +140,9 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
     final theme = Theme.of(context);
     final alarm = ref.watch(alarmNotifierProvider);
     final destination = alarm.destination;
+    final unitSystem = ref.watch(
+      settingsNotifierProvider.select((state) => state.preferredUnitSystem),
+    );
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -194,7 +224,8 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
                         const SizedBox(height: AppSpace.xs),
                         Text(
                           'Arrival detected within '
-                          '${destination.radius.round()} m of this destination.',
+                          '${UnitConverter.formatDistanceForDisplay(effectiveArrivalRadius(destination.radius), unitSystem)} '
+                          'of this destination.',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
@@ -204,7 +235,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
                       if (alarm.triggeredAt != null) ...[
                         const SizedBox(height: AppSpace.xxs),
                         Text(
-                          'Alert raised at ${formatTripTime(alarm.triggeredAt!)}',
+                          'Alert raised at ${formatTripTimeFor(context, alarm.triggeredAt!)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -244,7 +275,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
                                   ? null
                                   : () => _snooze(const Duration(minutes: 5)),
                               icon: const Icon(Icons.snooze_rounded, size: 19),
-                              label: const Text('Snooze 5 min'),
+                              label: const Text(labelSnooze5Min),
                             ),
                           ),
                           const SizedBox(width: AppSpace.sm),
@@ -254,7 +285,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen>
                                   ? null
                                   : () => _snooze(const Duration(minutes: 10)),
                               icon: const Icon(Icons.snooze_rounded, size: 19),
-                              label: const Text('Snooze 10 min'),
+                              label: const Text(labelSnooze10Min),
                             ),
                           ),
                         ],

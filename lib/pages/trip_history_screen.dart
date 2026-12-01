@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakepoint/design/app_colors.dart';
 import 'package:wakepoint/design/app_tokens.dart';
 import 'package:wakepoint/design/widgets/wake_components.dart';
+import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/models/trip_model.dart';
 import 'package:wakepoint/pages/trip_detail_screen.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
@@ -61,7 +62,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                 ),
                 children: [
                   WakeSectionHeader(
-                    eyebrow: 'Your journeys',
+                    eyebrow: eyebrowYourJourneys,
                     title: '${trips.length} trips recorded',
                     subtitle: totalDistance > 0
                         ? '${UnitConverter.formatDistanceForDisplay(totalDistance, unitSystem)} travelled in total'
@@ -252,7 +253,7 @@ class _TripCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   [
-                    formatTripTime(trip.startedAt),
+                    formatTripTimeFor(context, trip.startedAt),
                     formatTripDuration(trip.duration),
                     if (trip.distanceMeters != null)
                       UnitConverter.formatDistanceForDisplay(
@@ -287,7 +288,7 @@ class _TripCard extends StatelessWidget {
               if (value == 'delete') onDelete();
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(value: 'delete', child: Text('Delete trip')),
+              PopupMenuItem(value: 'delete', child: Text(labelDeleteTrip)),
             ],
           ),
         ],

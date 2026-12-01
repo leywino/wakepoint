@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:wakepoint/services/notification_service.dart';
 import 'package:wakepoint/utils/exceptions.dart';
 
@@ -12,15 +13,18 @@ void main() {
   const channel = MethodChannel('dexterous.com/flutter/local_notifications');
   late List<MethodCall> calls;
   late bool fail;
+  late bool exact;
 
   setUpAll(() {
     // The Flutter test binding does not register plugins automatically.
     AndroidFlutterLocalNotificationsPlugin.registerWith();
+    tzdata.initializeTimeZones();
   });
 
   setUp(() {
     calls = [];
     fail = false;
+    exact = true;
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -28,6 +32,7 @@ void main() {
           if (fail) {
             throw PlatformException(code: 'NOTIFICATION_FAILED');
           }
+          if (call.method == 'canScheduleExactNotifications') return exact;
           return true;
         });
   });
@@ -92,4 +97,58 @@ void main() {
       throwsA(isA<NotificationException>()),
     );
   });
+
+  test(
+    'schedules an exact snooze when the alarm permission is granted',
+    () async {
+      final service = LocalNotificationService();
+      await service.initialize(onStopTracking: () async {});
+
+      await service.scheduleSnooze(
+        destination: testLocation(name: 'Office'),
+        delay: const Duration(minutes: 5),
+      );
+
+      expect(_snoozeScheduleMode(calls), 'exactAllowWhileIdle');
+    },
+  );
+
+  test('falls back to an inexact snooze without exact-alarm access', () async {
+    exact = false;
+    final service = LocalNotificationService();
+    await service.initialize(onStopTracking: () async {});
+
+    await service.scheduleSnooze(
+      destination: testLocation(name: 'Office'),
+      delay: const Duration(minutes: 5),
+    );
+
+    expect(_snoozeScheduleMode(calls), 'inexactAllowWhileIdle');
+  });
+
+  test('cancels native arrival and approach notifications', () async {
+    final service = LocalNotificationService();
+    await service.initialize(onStopTracking: () async {});
+
+    await service.cancelArrivalNotification();
+
+    final cancels = calls
+        .where((call) => call.method == 'cancel')
+        .map((call) => (call.arguments as Map)['id'])
+        .toList();
+    expect(
+      cancels,
+      containsAll([
+        kGeofenceAlarmNotificationId,
+        kGeofenceApproachNotificationId,
+      ]),
+    );
+  });
+}
+
+String? _snoozeScheduleMode(List<MethodCall> calls) {
+  final schedule = calls.firstWhere((call) => call.method == 'zonedSchedule');
+  final args = schedule.arguments as Map;
+  final specifics = args['platformSpecifics'] as Map;
+  return specifics['scheduleMode'] as String?;
 }

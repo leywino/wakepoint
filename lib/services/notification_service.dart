@@ -13,16 +13,14 @@ const int trackingNotificationId = 1;
 const int alarmNotificationId = 0;
 const int snoozeNotificationId = 2;
 
-/// Notification ids posted by the Android geofence receiver. Cancelling them
-/// from Dart is what stops a ringing arrival when the user snoozes or because
-/// the trip ended through another path.
+/// Android notification ids. Cancelling from Dart stops ringing arrival.
 const int kGeofenceAlarmNotificationId = 1000;
 const int kGeofenceApproachNotificationId = 1002;
 
 const String kAlarmNotificationCategory = 'wakepoint_alarm';
 const String kStopTrackingActionId = 'STOP_TRACKING';
 
-/// Testable boundary around local notifications.
+/// Local notification boundary for tests.
 abstract class NotificationService {
   Future<void> initialize({
     required Future<void> Function() onStopTracking,

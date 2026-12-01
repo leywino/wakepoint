@@ -1,12 +1,7 @@
 import 'package:wakepoint/models/transport_mode.dart';
 import 'package:wakepoint/utils/id_generator.dart';
 
-/// A saved destination.
-///
-/// [id] is the stable identifier used by trips, deep links and diagnostics.
-/// Older records did not have one, so [stableId] falls back to a deterministic
-/// value derived from [createdAt]. Repositories assign a real UUID during
-/// migration and persist it on the next save.
+/// Saved destination. ID falls back to deterministic value from createdAt if missing.
 class LocationModel {
   String name;
   double latitude;

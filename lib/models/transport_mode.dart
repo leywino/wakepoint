@@ -1,8 +1,4 @@
-/// How the user is travelling to a destination.
-///
-/// The suggested radius is only a starting point; the user can always override
-/// it with the radius control. Keep this mapping in one place so the UI, the
-/// trip model and exports agree.
+/// Transport mode. Radius is a suggestion, user can override.
 enum TransportMode { walking, bus, train, car, bicycle }
 
 extension TransportModeX on TransportMode {

@@ -21,7 +21,6 @@ import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
-import 'package:wakepoint/services/map_availability.dart';
 import 'package:wakepoint/services/storage_schema.dart';
 import 'package:wakepoint/utils/logger.dart';
 
@@ -35,15 +34,11 @@ class DiagnosticsScreen extends ConsumerStatefulWidget {
 class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   GeofenceCapability? _capability;
   GeofenceStatus? _status;
-  bool? _mapConfigured;
 
   @override
   void initState() {
     super.initState();
     _refresh();
-    MapAvailability.isConfigured().then((configured) {
-      if (mounted) setState(() => _mapConfigured = configured);
-    });
   }
 
   Future<void> _refresh() async {
@@ -193,14 +188,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             _row('Version', kAppVersion),
             _row('Platform', defaultTargetPlatform.name),
             _row('Onboarding complete', '${settings.onboardingCompleted}'),
-            _row(
-              'Map services',
-              _mapConfigured == null
-                  ? 'checking…'
-                  : _mapConfigured!
-                  ? 'configured'
-                  : 'missing API key',
-            ),
+            _row('Map provider', 'OpenStreetMap'),
+            _row('Place search', 'Photon'),
           ]),
           AppSpace.hXl,
           _section('Tracking'),
@@ -255,7 +244,23 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                   ? 'n/a'
                   : _status!.fullScreenIntentAllowed!
                   ? 'allowed'
-                  : 'blocked',
+                  : 'not allowed — notification fallback',
+            ),
+            _row(
+              'Alarm channel',
+              _status?.alarmChannelEnabled == null
+                  ? 'n/a'
+                  : _status!.alarmChannelEnabled!
+                  ? 'enabled'
+                  : 'disabled — enable in system settings',
+            ),
+            _row(
+              'Alarm sound',
+              _status?.alarmSoundEnabled == null
+                  ? 'n/a'
+                  : _status!.alarmSoundEnabled!
+                  ? 'enabled'
+                  : 'silent — enable sound in system settings',
             ),
             _row(
               'Exact alarms',
@@ -471,6 +476,9 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       'locationAuthorization: ${_status?.authorizationStatus}',
       'monitoredRegions: ${_status?.monitoredRegions}',
       'notificationsEnabled: ${_status?.notificationsEnabled}',
+      'alarmChannelEnabled: ${_status?.alarmChannelEnabled}',
+      'alarmSoundEnabled: ${_status?.alarmSoundEnabled}',
+      'fullScreenIntentAllowed: ${_status?.fullScreenIntentAllowed}',
       'lastNativeEvent: ${_status?.lastEventAt?.toIso8601String()}',
       'settings: $settings',
     ].join('\n');

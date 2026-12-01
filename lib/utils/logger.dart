@@ -6,13 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Feature gates for the lightweight in-app logger. Debug output is always
-/// available through the diagnostics screen; the gates only silence dev.log
-/// noise from noisy subsystems.
+/// Feature flags to silence dev.log noise from subsystems.
 final Map<String, bool> kFeatureLogs = {
   'AutoCompleteTextField': true,
   'AddLocationScreen': true,
-  'PlacesService': true,
+  'PhotonService': true,
   'MapWidget': true,
   'General': true,
   'SettingsRepository': true,

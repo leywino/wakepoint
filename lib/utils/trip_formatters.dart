@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:wakepoint/models/trip_model.dart';
 
 DateTime dateOnly(DateTime value) =>
@@ -22,12 +23,22 @@ String formatTripDate(DateTime value) {
   return '${_month(value.month)} ${value.day}, ${value.year}';
 }
 
-String formatTripTime(DateTime value) {
-  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+String formatTripTime(DateTime value, {bool use24Hour = false}) {
   final minute = value.minute.toString().padLeft(2, '0');
+  if (use24Hour) {
+    return '${value.hour.toString().padLeft(2, '0')}:$minute';
+  }
+  final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
   final suffix = value.hour < 12 ? 'AM' : 'PM';
   return '$hour:$minute $suffix';
 }
+
+/// Formats [value] using the device's 12/24-hour preference.
+String formatTripTimeFor(BuildContext context, DateTime value) =>
+    formatTripTime(
+      value,
+      use24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
 
 String formatDistanceMeters(double? meters) {
   if (meters == null) return 'Not recorded';

@@ -1,4 +1,4 @@
-/// Platform-neutral geofence contracts shared by Android and iOS.
+/// Geofence contracts.
 library;
 
 enum GeofenceEventType { arrival, approach, error }
@@ -128,12 +128,7 @@ class GeofenceEvent {
   };
 }
 
-/// What the platform actually has registered right now.
-///
-/// This is deliberately separate from [GeofenceCapability] (what the platform
-/// could do) and from the Dart tracking state (what the app believes).
-/// Diagnostics compares the three so a mismatch is visible instead of a green
-/// checkmark based on a stored boolean.
+/// Platform geofence status. Separate from capabilities and Dart state for diagnostics.
 class GeofenceStatus {
   const GeofenceStatus({
     required this.registered,
@@ -144,6 +139,8 @@ class GeofenceStatus {
     this.monitoredRegions,
     this.fullScreenIntentAllowed,
     this.notificationsEnabled,
+    this.alarmChannelEnabled,
+    this.alarmSoundEnabled,
     this.exactAlarmsAllowed,
     this.lastEventAt,
   });
@@ -157,6 +154,8 @@ class GeofenceStatus {
       monitoredRegions = 0,
       fullScreenIntentAllowed = false,
       notificationsEnabled = false,
+      alarmChannelEnabled = false,
+      alarmSoundEnabled = false,
       exactAlarmsAllowed = null,
       lastEventAt = null;
 
@@ -171,6 +170,12 @@ class GeofenceStatus {
   final int? monitoredRegions;
   final bool? fullScreenIntentAllowed;
   final bool? notificationsEnabled;
+
+  /// Android only. Whether the alarm channel is still enabled at high
+  /// importance and whether the user has left its sound on. Channel settings
+  /// are immutable after creation and remain user-controlled.
+  final bool? alarmChannelEnabled;
+  final bool? alarmSoundEnabled;
 
   /// Android only. `null` where the concept does not exist.
   final bool? exactAlarmsAllowed;
@@ -187,6 +192,8 @@ class GeofenceStatus {
       monitoredRegions: (map['monitoredRegions'] as num?)?.toInt(),
       fullScreenIntentAllowed: map['fullScreenIntentAllowed'] as bool?,
       notificationsEnabled: map['notificationsEnabled'] as bool?,
+      alarmChannelEnabled: map['alarmChannelEnabled'] as bool?,
+      alarmSoundEnabled: map['alarmSoundEnabled'] as bool?,
       exactAlarmsAllowed: map['exactAlarmsAllowed'] as bool?,
       lastEventAt: millis == null
           ? null
@@ -195,8 +202,7 @@ class GeofenceStatus {
   }
 }
 
-/// Capabilities surfaced to the UI so it never shows an Android-only control
-/// on iOS (or vice versa).
+/// UI capabilities. Prevents showing Android-only controls on iOS.
 class GeofenceCapability {
   const GeofenceCapability({
     required this.supported,

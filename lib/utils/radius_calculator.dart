@@ -1,16 +1,13 @@
 import 'package:wakepoint/models/transport_mode.dart';
 
-/// The platform geofencing implementations are unreliable below this radius
-/// (Android's Play Services geofencing and Core Location both need a larger
-/// area to detect transitions safely). Suggested values below this are still
-/// shown to the user, but the effective monitored radius is clamped.
+/// Platform minimum radius for reliable geofence transitions.
 const double kMinimumArrivalRadiusMeters = 100;
 
-/// Radius values shown by the manual radius control.
+/// Manual radius control limits.
 const double kMinimumSelectableRadiusMeters = 100;
 const double kMaximumSelectableRadiusMeters = 5000;
 
-/// Returns the radius that should actually be registered with the platform.
+/// Returns platform-registered radius (clamped to minimum).
 double effectiveArrivalRadius(double configuredRadiusMeters) {
   if (configuredRadiusMeters.isNaN || configuredRadiusMeters <= 0) {
     return kMinimumArrivalRadiusMeters;
@@ -20,12 +17,10 @@ double effectiveArrivalRadius(double configuredRadiusMeters) {
       : configuredRadiusMeters;
 }
 
-/// Suggested radius for a transport mode, clamped to the platform minimum for
-/// display and registration purposes. The raw suggestion remains available on
-/// [TransportMode.suggestedRadiusMeters] for documentation and exports.
+/// Transport mode suggestion, clamped to platform minimum. Raw value available.
 double suggestedEffectiveRadius(TransportMode mode) =>
     effectiveArrivalRadius(mode.suggestedRadiusMeters);
 
-/// Whether a suggestion had to be raised to the platform minimum.
+/// Returns true if radius was clamped to minimum.
 bool suggestionWasClamped(TransportMode mode) =>
     mode.suggestedRadiusMeters < kMinimumArrivalRadiusMeters;

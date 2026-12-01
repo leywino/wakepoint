@@ -10,6 +10,8 @@ import 'package:wakepoint/providers/location/geofence_repository.dart';
 import 'package:wakepoint/providers/location/location_notifier.dart';
 import 'package:wakepoint/providers/location/location_repository.dart';
 import 'package:wakepoint/providers/location/tracking_notifier.dart';
+import 'package:wakepoint/providers/location/tracking_state.dart';
+import 'package:wakepoint/providers/permissions/permission_repository.dart';
 import 'package:wakepoint/providers/settings/settings_repository.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
@@ -27,6 +29,7 @@ void main() {
   late FakeNotificationService notifications;
   late FakeLocationService locationService;
   late FakeSettingsRepository settingsRepository;
+  late FakePermissionsRepository permissionsRepository;
   late ProviderContainer container;
 
   setUp(() {
@@ -44,6 +47,9 @@ void main() {
       position: testPosition(latitude: 52.52, longitude: 13.405),
     );
     settingsRepository = FakeSettingsRepository();
+    permissionsRepository = FakePermissionsRepository(
+      notificationGranted: true,
+    );
 
     container = ProviderContainer(
       overrides: [
@@ -53,6 +59,7 @@ void main() {
         notificationServiceProvider.overrideWithValue(notifications),
         locationServiceProvider.overrideWithValue(locationService),
         settingsRepositoryProvider.overrideWithValue(settingsRepository),
+        permissionsRepositoryProvider.overrideWithValue(permissionsRepository),
       ],
     );
     addTearDown(container.dispose);
@@ -151,6 +158,32 @@ void main() {
     expect(state.isInitializing, isFalse);
     expect(geofence.registerCount, 0);
   });
+
+  test(
+    'refuses to start when notifications are off and clears it on retry',
+    () async {
+      permissionsRepository.notificationGranted = false;
+      await selectDestination();
+
+      await container.read(trackingNotifierProvider.notifier).toggleTracking();
+
+      final denied = container.read(trackingNotifierProvider);
+      expect(denied.isTracking, isFalse);
+      expect(denied.isInitializing, isFalse);
+      expect(denied.errorKind, TrackingErrorKind.notificationPermission);
+      expect(denied.errorMessage, isNotNull);
+      expect(geofence.registerCount, 0);
+
+      permissionsRepository.notificationGranted = true;
+      await container.read(trackingNotifierProvider.notifier).toggleTracking();
+
+      final recovered = container.read(trackingNotifierProvider);
+      expect(recovered.isTracking, isTrue);
+      expect(recovered.errorKind, isNull);
+      expect(recovered.errorMessage, isNull);
+      expect(geofence.registerCount, 1);
+    },
+  );
 
   test(
     'stopTracking removes geofence, clears persistence and records history',
@@ -297,6 +330,22 @@ void main() {
     expect(geofence.clearPendingCount, greaterThan(0));
   });
 
+  test('acknowledges a pending event that cannot be applied', () async {
+    geofence.pendingEvent = {
+      'type': 'arrival',
+      'tripId': 'stale-trip',
+      'name': 'Gone',
+    };
+
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.waitUntilReady();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(alarmNotifierProvider).isActive, isFalse);
+    expect(geofence.pendingEvent, isNull);
+    expect(geofence.clearPendingCount, greaterThan(0));
+  });
+
   test(
     'an arrival delivered during restoration still raises the alarm',
     () async {
@@ -324,6 +373,10 @@ void main() {
 
       expect(container.read(alarmNotifierProvider).isActive, isTrue);
       expect(container.read(trackingNotifierProvider).isTracking, isTrue);
+      expect(
+        container.read(tripNotifierProvider).activeTrip?.alarmTriggered,
+        isTrue,
+      );
     },
   );
 
@@ -380,6 +433,17 @@ void main() {
     expect(tripRepository.history, isEmpty);
   });
 
+  test('starts monitoring when full-screen access is denied', () async {
+    geofence.fullScreenIntentAllowed = false;
+    await selectDestination();
+
+    await container.read(trackingNotifierProvider.notifier).toggleTracking();
+
+    expect(container.read(trackingNotifierProvider).isTracking, isTrue);
+    expect(geofence.registerCount, 1);
+    expect(geofence.settingsOpenCount, 0);
+  });
+
   test('moving the active destination re-registers the geofence', () async {
     await selectDestination();
     await container.read(trackingNotifierProvider.notifier).toggleTracking();
@@ -395,6 +459,54 @@ void main() {
 
     expect(geofence.registerCount, 2);
     expect(geofence.registrations.last['latitude'], 52.7);
+  });
+
+  test('a queued re-registration cannot outlive a stop', () async {
+    await selectDestination();
+    final notifier = container.read(trackingNotifierProvider.notifier);
+    await notifier.toggleTracking();
+    final location = container.read(locationNotifierProvider).locations.single;
+
+    final gate = Completer<void>();
+    geofence.registerGate = gate.future;
+    await container
+        .read(locationNotifierProvider.notifier)
+        .editLocationByStableId(
+          location.stableId,
+          location.copyWith(latitude: 52.7, longitude: 13.6),
+        );
+    await Future<void>.delayed(Duration.zero);
+
+    final stop = notifier.stopTracking();
+    gate.complete();
+    await stop;
+
+    expect(container.read(trackingNotifierProvider).isTracking, isFalse);
+    expect(geofence.removed, isTrue);
+    expect(locationRepository.activeTripId, isNull);
+  });
+
+  test('a destination change during start cancels the start safely', () async {
+    await selectDestination();
+    final gate = Completer<void>();
+    geofence.registerGate = gate.future;
+    final notifier = container.read(trackingNotifierProvider.notifier);
+
+    final start = notifier.toggleTracking();
+    await Future<void>.delayed(Duration.zero);
+
+    final locations = container.read(locationNotifierProvider.notifier);
+    await locations.addLocation(
+      testLocation(name: 'Other', latitude: 48.1, longitude: 11.5),
+    );
+    locations.setSelectedLocation(1);
+
+    gate.complete();
+    await start;
+
+    expect(container.read(trackingNotifierProvider).isTracking, isFalse);
+    expect(geofence.removed, isTrue);
+    expect(locationRepository.activeTripId, isNull);
   });
 
   test('route recording stays off by default', () async {

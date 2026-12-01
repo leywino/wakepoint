@@ -47,7 +47,8 @@ ProviderContainer createTestContainer({
       locationService ?? FakeLocationService(),
     ),
     permissionsRepositoryProvider.overrideWithValue(
-      permissionsRepository ?? FakePermissionsRepository(),
+      permissionsRepository ??
+          FakePermissionsRepository(notificationGranted: true),
     ),
     alarmServiceProvider.overrideWithValue(alarmService ?? FakeAlarmService()),
   ];
@@ -87,7 +88,8 @@ Widget wrapScreen(
       locationService ?? FakeLocationService(),
     ),
     permissionsRepositoryProvider.overrideWithValue(
-      permissionsRepository ?? FakePermissionsRepository(),
+      permissionsRepository ??
+          FakePermissionsRepository(notificationGranted: true),
     ),
     alarmServiceProvider.overrideWithValue(alarmService ?? FakeAlarmService()),
   ];

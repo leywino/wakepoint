@@ -89,7 +89,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     ),
                   ),
                   const Spacer(),
-                  TextButton(onPressed: _finish, child: const Text('Skip')),
+                  TextButton(onPressed: _finish, child: const Text(labelSkip)),
                 ],
               ),
             ),
@@ -189,7 +189,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: _back,
-                            child: const Text('Back'),
+                            child: const Text(labelBack),
                           ),
                         ),
                         const SizedBox(width: AppSpace.sm),

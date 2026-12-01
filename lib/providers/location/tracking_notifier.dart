@@ -15,6 +15,7 @@ import 'package:wakepoint/providers/location/location_notifier.dart';
 import 'package:wakepoint/providers/location/location_repository.dart';
 import 'package:wakepoint/providers/location/location_state.dart';
 import 'package:wakepoint/providers/location/tracking_state.dart';
+import 'package:wakepoint/providers/permissions/permission_repository.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/providers/trip/trip_notifier.dart';
@@ -153,15 +154,17 @@ class TrackingNotifier extends _$TrackingNotifier {
         _restoringTripId = target.stableId;
         ref.read(locationNotifierProvider.notifier).setSelectedLocation(index);
         try {
+          // Recreate the authoritative trip before registering. An initial
+          // ENTER can arrive inside `register`, and the persisted
+          // `alarmTriggered` guard needs an active trip to update.
+          final trip = ref
+              .read(tripNotifierProvider.notifier)
+              .startTrip(target);
           await _registerGeofence(target);
           if (ref.read(settingsNotifierProvider).enablePersistentNotification) {
             await _safeShowTrackingNotification(target);
           }
           if (!ref.mounted) return;
-          // Ensure the trip record exists after process death.
-          final trip = ref
-              .read(tripNotifierProvider.notifier)
-              .startTrip(target);
           state = state.copyWith(isTracking: true, activeTripId: activeTripId);
           _startRouteRecording(existing: trip);
           unawaited(_syncPresence());
@@ -176,6 +179,12 @@ class TrackingNotifier extends _$TrackingNotifier {
           final stale = ref.read(tripNotifierProvider).activeTrip;
           if (stale != null && stale.isActive) {
             await ref.read(tripNotifierProvider.notifier).cancelActiveTrip();
+          }
+          if (ref.mounted) {
+            state = TrackingState(
+              errorMessage: ErrorHandler.userMessage(error),
+              errorKind: TrackingErrorKind.generic,
+            );
           }
         }
       }
@@ -208,7 +217,20 @@ class TrackingNotifier extends _$TrackingNotifier {
         return;
       }
       if (pending == null) return;
-      await _handleGeofenceEvent(pending);
+      try {
+        await _handleGeofenceEvent(pending);
+        // Ignored events (malformed, stale trip, missing target) are still
+        // acknowledged after being logged; only an exception keeps them for
+        // a later retry.
+        await _geofence.clearPendingEvent();
+      } catch (error, stackTrace) {
+        ErrorHandler.report(
+          error,
+          stackTrace: stackTrace,
+          tag: 'TrackingNotifier',
+        );
+        return;
+      }
       if (!ref.mounted) return;
     }
   }
@@ -249,11 +271,36 @@ class TrackingNotifier extends _$TrackingNotifier {
   }
 
   Future<void> _beginStart(LocationModel selected) async {
-    state = state.copyWith(isInitializing: true, errorMessage: null);
+    state = state.copyWith(
+      isInitializing: true,
+      errorMessage: null,
+      errorKind: null,
+    );
     final started = await _startTracking(selected);
     if (!ref.mounted) return;
     if (!started) {
-      state = const TrackingState();
+      // Keep the failure visible; a start attempt that silently returns to an
+      // idle card is how a half-asleep user misses the fact that no alarm
+      // will ring.
+      state = TrackingState(
+        errorMessage: state.errorMessage,
+        errorKind: state.errorKind,
+      );
+      return;
+    }
+
+    // The GPS fix can take a few seconds. If the selection or its geometry
+    // changed while we waited, do not commit tracking against the old target.
+    if (!_targetStillCurrent(selected)) {
+      await _safeRemoveGeofence();
+      if (ref.mounted) {
+        state = const TrackingState(
+          errorMessage:
+              'Destination changed while starting. '
+              'Start the trip again.',
+          errorKind: TrackingErrorKind.generic,
+        );
+      }
       return;
     }
 
@@ -292,8 +339,12 @@ class TrackingNotifier extends _$TrackingNotifier {
       if (stale != null && stale.isActive) {
         await ref.read(tripNotifierProvider.notifier).cancelActiveTrip();
       }
-      if (ref.mounted) state = const TrackingState();
-      Fluttertoast.showToast(msg: ErrorHandler.userMessage(error));
+      if (ref.mounted) {
+        state = TrackingState(
+          errorMessage: ErrorHandler.userMessage(error),
+          errorKind: TrackingErrorKind.generic,
+        );
+      }
     }
   }
 
@@ -306,22 +357,13 @@ class TrackingNotifier extends _$TrackingNotifier {
         );
       }
 
-      if (!await _geofence.canUseFullScreenIntent() &&
-          _requiresFullScreenIntent) {
-        await _geofence.openAlarmPresentationSettings();
-        Fluttertoast.showToast(
-          msg: 'Allow WakePoint alarm notifications and full-screen access, then start again.',
-        );
-        return false;
-      }
-
       // Never leave a start spinning forever on a hostile GPS fix; a stop
       // request waits for this transition to settle.
       final position = await ref
           .read(locationServiceProvider)
           .getCurrentPosition(desiredAccuracy: LocationAccuracy.high)
           .timeout(
-            const Duration(seconds: 25),
+            kLocationFixTimeout,
             onTimeout: () => throw const LocationUnavailableException(
               'Timed out waiting for a location fix',
             ),
@@ -357,7 +399,30 @@ class TrackingNotifier extends _$TrackingNotifier {
         );
       }
 
+      // A registered geofence whose alert is swallowed by the OS is worse
+      // than no trip at all: the user believes they will be woken. Check the
+      // notification permission before the geofence goes live.
+      final notificationsEnabled = await ref
+          .read(permissionsRepositoryProvider)
+          .checkNotification();
+      if (!notificationsEnabled) {
+        throw const NotificationPermissionException(
+          'Notification permission was not granted',
+        );
+      }
+
       await _registerGeofence(target);
+      if (_requiresFullScreenIntent &&
+          !await _geofence.canUseFullScreenIntent()) {
+        // Full-screen access improves lock-screen presentation on Android,
+        // but it is optional. Notifications are still delivered and the trip
+        // must not be blocked just because this extra permission is denied.
+        Fluttertoast.showToast(
+          msg:
+              'Trip started. Full-screen alarm access is off; a high-priority '
+              'notification will still alert you.',
+        );
+      }
       return true;
     } catch (error, stackTrace) {
       ErrorHandler.report(
@@ -365,7 +430,14 @@ class TrackingNotifier extends _$TrackingNotifier {
         stackTrace: stackTrace,
         tag: 'TrackingNotifier',
       );
-      Fluttertoast.showToast(msg: ErrorHandler.userMessage(error));
+      if (ref.mounted) {
+        state = state.copyWith(
+          errorMessage: ErrorHandler.userMessage(error),
+          errorKind: error is NotificationPermissionException
+              ? TrackingErrorKind.notificationPermission
+              : TrackingErrorKind.generic,
+        );
+      }
       return false;
     }
   }
@@ -398,6 +470,13 @@ class TrackingNotifier extends _$TrackingNotifier {
     final distance = route == null ? null : _recordedDistanceMeters;
     _stopRouteRecording();
     state = const TrackingState();
+
+    // A settings/destination edit may have queued a re-registration. Let it
+    // settle before removing, otherwise its `add` can land after our `remove`
+    // and leave an orphan geofence while the UI claims nothing is monitored.
+    // The guard inside `_reregisterGeofence` sees the reset state and skips any
+    // operation that has not started yet.
+    await _registrationOperation;
 
     await _clearActiveTripId();
     await _safeRemoveGeofence();
@@ -617,6 +696,21 @@ class TrackingNotifier extends _$TrackingNotifier {
   bool get _requiresFullScreenIntent =>
       defaultTargetPlatform == TargetPlatform.android;
 
+  bool _targetStillCurrent(LocationModel snapshot) {
+    final selected = ref.read(locationNotifierProvider).selectedLocation;
+    if (selected == null || selected.stableId != snapshot.stableId) {
+      return false;
+    }
+    for (final location in ref.read(locationNotifierProvider).locations) {
+      if (location.stableId != snapshot.stableId) continue;
+      return location.name == snapshot.name &&
+          location.latitude == snapshot.latitude &&
+          location.longitude == snapshot.longitude &&
+          location.radius == snapshot.radius;
+    }
+    return false;
+  }
+
   String _tripIdFor(LocationModel target) => target.stableId;
 
   void _onSettingsChanged(SettingsState? previous, SettingsState next) {
@@ -662,9 +756,10 @@ class TrackingNotifier extends _$TrackingNotifier {
   /// Serializes re-registration requests so two quick settings or destination
   /// edits cannot interleave `remove` and `add` on the native side.
   Future<void> _reregisterGeofence(LocationModel target) {
+    if (!state.isTracking) return Future<void>.value();
     final previous = _registrationOperation ?? Future<void>.value();
     final operation = previous.then((_) async {
-      if (!ref.mounted) return;
+      if (!ref.mounted || !state.isTracking) return;
       try {
         await _registerGeofence(target);
       } catch (error, stackTrace) {

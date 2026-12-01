@@ -33,12 +33,17 @@ class AddLocationScreen extends ConsumerStatefulWidget {
   const AddLocationScreen({
     super.key,
     required this.initialPosition,
+    this.locationError,
     this.locationToEdit,
   });
 
   /// The user's current position, used as the map starting point and for the
   /// GPS accuracy overlay. May be null when editing without a GPS fix.
   final Position? initialPosition;
+
+  /// Why the last location fix failed, surfaced inside the picker instead of
+  /// blocking entry: search does not need GPS.
+  final String? locationError;
   final LocationModel? locationToEdit;
 
   @override
@@ -61,6 +66,7 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
   TransportMode _transportMode = TransportMode.bus;
   bool _nameManuallyEdited = false;
   bool _saving = false;
+  late bool _showLocationError = widget.locationError != null;
 
   bool get _isEditing => widget.locationToEdit != null;
 
@@ -373,6 +379,8 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
               apiKey: googlePlacesApiKey,
               searchProvider: GoogleSearchProvider(),
               debounceTime: 420,
+              autofocus:
+                  _selectedLatLng == null && widget.initialPosition == null,
               latitude: _selectedLatLng?.latitude,
               longitude: _selectedLatLng?.longitude,
               textStyle: theme.textTheme.bodyLarge,
@@ -449,7 +457,30 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (_showLocationError) ...[
+                      WakeInfoBanner(
+                        tone: WakeTone.warning,
+                        icon: Icons.location_off_rounded,
+                        dense: true,
+                        message: widget.locationError!,
+                        action: TextButton(
+                          onPressed: () =>
+                              setState(() => _showLocationError = false),
+                          child: const Text('Dismiss'),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                    ],
                     _buildPanelHeader(theme),
+                    if (_selectedLatLng == null) ...[
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        textTapMapSearch,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpace.sm),
                     _buildNameField(theme),
                     const SizedBox(height: AppSpace.sm),
@@ -472,7 +503,10 @@ class _AddLocationScreenState extends ConsumerState<AddLocationScreen> {
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _nameController.text.trim().isEmpty || _saving
+                  onPressed:
+                      _nameController.text.trim().isEmpty ||
+                          _selectedLatLng == null ||
+                          _saving
                       ? null
                       : _save,
                   icon: _saving

@@ -15,6 +15,7 @@ import 'package:wakepoint/pages/permission_screen.dart';
 import 'package:wakepoint/providers/app_providers.dart';
 import 'package:wakepoint/providers/permissions/permission_notifier.dart';
 import 'package:wakepoint/providers/settings/settings_notifier.dart';
+import 'package:wakepoint/providers/settings/settings_state.dart';
 import 'package:wakepoint/services/diagnostic_navigator_observer.dart';
 import 'package:wakepoint/services/storage_schema.dart';
 import 'package:wakepoint/utils/logger.dart';
@@ -62,6 +63,13 @@ void main() {
   );
 }
 
+/// Maps the stored preference to the Material theme mode.
+ThemeMode themeModeFor(AppTheme theme) => switch (theme) {
+  AppTheme.system => ThemeMode.system,
+  AppTheme.light => ThemeMode.light,
+  AppTheme.dark => ThemeMode.dark,
+};
+
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
@@ -73,7 +81,7 @@ class MyApp extends ConsumerWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: appName,
-      themeMode: ThemeMode.values[settings.theme.index],
+      themeMode: themeModeFor(settings.theme),
       theme: WakeTheme.light(),
       darkTheme: WakeTheme.dark(),
       themeAnimationDuration: AppMotionTokens.normal,

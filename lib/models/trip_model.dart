@@ -1,6 +1,6 @@
 import 'package:wakepoint/models/transport_mode.dart';
 
-/// Final state of a recorded trip.
+/// Trip status.
 enum TripStatus { completed, cancelled, alarmTriggered }
 
 extension TripStatusX on TripStatus {
@@ -28,8 +28,7 @@ extension TripStatusX on TripStatus {
   }
 }
 
-/// A single breadcrumb. Route recording is opt-in; when no breadcrumbs exist
-/// the UI must not invent a route or a distance.
+/// Route recording is opt-in. UI must not invent route/distance when no breadcrumbs.
 class TripPoint {
   const TripPoint({
     required this.latitude,

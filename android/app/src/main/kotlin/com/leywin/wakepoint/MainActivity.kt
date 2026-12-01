@@ -35,18 +35,6 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ALARMCHANNEL)
-            .setMethodCallHandler { call: MethodCall, result: MethodChannel.Result ->
-                if (call.method == "startAlarm") {
-                    val intent = Intent(this, AlarmActivity::class.java)
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    startActivity(intent)
-                    result.success(null)
-                } else {
-                    result.notImplemented()
-                }
-            }
-
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, RINGTONECHANNEL)
             .setMethodCallHandler { call: MethodCall, result: MethodChannel.Result ->
                 when (call.method) {
@@ -69,7 +57,7 @@ class MainActivity : FlutterActivity() {
                     "remove" -> removeGeofences(result)
                     "consumePendingEvent" -> consumePendingEvent(result)
                     "canUseFullScreenIntent" -> {
-                        result.success(hasAlarmPresentationAccess())
+                        result.success(fullScreenIntentAllowed())
                     }
                     "openAlarmPresentationSettings" -> {
                         openAlarmPresentationSettings()
@@ -209,26 +197,34 @@ class MainActivity : FlutterActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 }
 
-    private fun hasAlarmPresentationAccess(): Boolean {
-        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.createNotificationChannel(
-                android.app.NotificationChannel(
-                    GeofenceBroadcastReceiver.ALARM_CHANNEL,
-                    "Destination alarm",
-                    android.app.NotificationManager.IMPORTANCE_HIGH,
-                ),
-            )
-        }
-        val channelEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            (notificationManager.getNotificationChannel(
+    private fun fullScreenIntentAllowed(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            getSystemService(android.app.NotificationManager::class.java)
+                .canUseFullScreenIntent()
+
+    private fun ensureAlarmChannel(): android.app.NotificationChannel? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(
                 GeofenceBroadcastReceiver.ALARM_CHANNEL,
-            )?.importance ?: android.app.NotificationManager.IMPORTANCE_NONE) >=
+                "Destination alarm",
+                android.app.NotificationManager.IMPORTANCE_HIGH,
+            ),
+        )
+        return manager.getNotificationChannel(GeofenceBroadcastReceiver.ALARM_CHANNEL)
+    }
+
+    private fun alarmChannelEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        return (ensureAlarmChannel()?.importance ?: android.app.NotificationManager.IMPORTANCE_NONE) >=
             android.app.NotificationManager.IMPORTANCE_HIGH
-        val fullScreenAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-            notificationManager.canUseFullScreenIntent()
-        return channelEnabled && fullScreenAllowed &&
-            NotificationManagerCompat.from(this).areNotificationsEnabled()
+    }
+
+    private fun alarmSoundEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val channel = ensureAlarmChannel() ?: return false
+        return channel.sound != null
     }
 
     private fun openAlarmPresentationSettings() {
@@ -408,7 +404,8 @@ class MainActivity : FlutterActivity() {
     private fun consumePendingEvent(result: MethodChannel.Result) {
         val prefs = getSharedPreferences(GeofenceBroadcastReceiver.PREFS_NAME, MODE_PRIVATE)
         val pending = prefs.getString(GeofenceBroadcastReceiver.PENDING_EVENT_KEY, null)
-        prefs.edit().remove(GeofenceBroadcastReceiver.PENDING_EVENT_KEY).apply()
+        // Peek only. Dart calls clearPendingEvent after it has created the
+        // alarm state; deleting here loses the arrival if Dart crashes first.
         if (pending == null) {
             result.success(null)
             return
@@ -462,7 +459,9 @@ class MainActivity : FlutterActivity() {
                 approachRadius > arrivalRadius -> 2
                 else -> 1
             },
-            "fullScreenIntentAllowed" to hasAlarmPresentationAccess(),
+            "fullScreenIntentAllowed" to fullScreenIntentAllowed(),
+            "alarmChannelEnabled" to alarmChannelEnabled(),
+            "alarmSoundEnabled" to alarmSoundEnabled(),
             "notificationsEnabled" to
                 NotificationManagerCompat.from(this).areNotificationsEnabled(),
             "exactAlarmsAllowed" to (
@@ -475,19 +474,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun geofenceCapability(): Map<String, Any> {
-        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.createNotificationChannel(
-                android.app.NotificationChannel(
-                    GeofenceBroadcastReceiver.ALARM_CHANNEL,
-                    "Destination alarm",
-                    android.app.NotificationManager.IMPORTANCE_HIGH,
-                ),
-            )
-        }
+        ensureAlarmChannel()
         return mapOf(
             "supported" to true,
-            "fullScreenIntentSupported" to hasAlarmPresentationAccess(),
+            "fullScreenIntentSupported" to fullScreenIntentAllowed(),
             // Play Services allows 100 geofences per app; WakePoint uses at
             // most two (arrival + approach) for one destination.
             "maxMonitoredRegions" to 100,
@@ -513,7 +503,6 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        private const val ALARMCHANNEL = "com.leywin.wakepoint/alarm"
         private const val RINGTONECHANNEL = "com.leywin.wakepoint/tone"
         private const val GEOFENCE_CHANNEL = "com.leywin.wakepoint/geofencing"
         private const val DEEPLINK_CHANNEL = "com.leywin.wakepoint/deeplinks"

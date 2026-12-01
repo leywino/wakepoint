@@ -3,6 +3,9 @@ import 'package:geolocator/geolocator.dart';
 
 part 'tracking_state.freezed.dart';
 
+/// Why the last start attempt failed, so the UI can offer the right action.
+enum TrackingErrorKind { generic, notificationPermission }
+
 @freezed
 abstract class TrackingState with _$TrackingState {
   const TrackingState._();
@@ -13,6 +16,7 @@ abstract class TrackingState with _$TrackingState {
     String? activeTripId,
     Position? lastKnownPosition,
     String? errorMessage,
+    TrackingErrorKind? errorKind,
     @Default(false) bool isApproaching,
     double? lastEventDistanceMeters,
     DateTime? lastEventAt,

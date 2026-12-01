@@ -1,8 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-//constant_sizes.dart
 
-// Horizontal spacers
 const sizedBoxW8 = SizedBox(width: 8);
 const sizedBoxW10 = SizedBox(width: 10);
 const sizedBoxW12 = SizedBox(width: 12);
@@ -12,7 +10,6 @@ const sizedBoxW20 = SizedBox(width: 20);
 const sizedBoxW25 = SizedBox(width: 25);
 const sizedBoxW30 = SizedBox(width: 30);
 
-// Vertical spacers
 const sizedBoxH1 = SizedBox(height: 1);
 const sizedBoxH8 = SizedBox(height: 8);
 const sizedBoxH10 = SizedBox(height: 10);
@@ -65,7 +62,6 @@ const double s220 = 220.0;
 const double s250 = 250.0;
 const double s400 = 400.0;
 
-//duration
 const int d10 = 10;
 const int d50 = 50;
 const int d100 = 100;

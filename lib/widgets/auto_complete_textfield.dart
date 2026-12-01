@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_location_code/open_location_code.dart';
+import 'package:wakepoint/config/constants.dart';
 import 'package:wakepoint/controller/place_search_provider.dart';
 import 'package:wakepoint/design/app_tokens.dart';
 import 'package:wakepoint/models/place.dart';
+import 'package:wakepoint/utils/exceptions.dart';
 import 'package:wakepoint/utils/utils.dart';
 
 const String _logTag = 'AutoCompleteTextField';
@@ -34,6 +36,7 @@ class AutoCompleteTextField extends StatefulWidget {
   final bool isCrossBtnShown;
   final int debounceTime;
   final String? hintText;
+  final bool autofocus;
 
   const AutoCompleteTextField({
     super.key,
@@ -49,6 +52,7 @@ class AutoCompleteTextField extends StatefulWidget {
     this.debounceTime = 450,
     this.isCrossBtnShown = true,
     this.hintText,
+    this.autofocus = false,
   });
 
   @override
@@ -153,6 +157,13 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
 
     if (_handleLatLngInput(query) || _handlePlusCodeInput(query)) return;
 
+    // Avoid burdening the public Photon service with one-character lookups.
+    if (query.length < kMinimumSearchQueryLength) {
+      _requestId++;
+      _hideOverlay();
+      return;
+    }
+
     _debounce = Timer(
       Duration(milliseconds: widget.debounceTime),
       () => _search(query),
@@ -208,7 +219,9 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
       logHere('Place search failed: $error');
       setState(() {
         _isLoading = false;
-        _error = 'Search is unavailable right now.';
+        _error = error is PlaceSearchException
+            ? error.message
+            : 'Search is unavailable right now.';
       });
     }
   }
@@ -277,6 +290,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
             child: TextField(
               controller: widget.controller,
               focusNode: _focusNode,
+              autofocus: widget.autofocus,
               decoration: widget.decoration.copyWith(
                 hintText: widget.decoration.hintText ?? widget.hintText,
                 suffixIcon: widget.isCrossBtnShown && hasText
@@ -355,7 +369,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
             ),
             const SizedBox(height: AppSpace.sm),
             Text(
-              'Searching places…',
+              textSearchingPlaces,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -379,7 +393,7 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
             Expanded(child: Text(_error!, style: theme.textTheme.bodySmall)),
             TextButton(
               onPressed: () => _search(_query),
-              child: const Text('Retry'),
+              child: const Text(buttonRetry),
             ),
           ],
         ),
@@ -403,14 +417,14 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'No matches',
+                    textNoMatches,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Try a street, city, coordinates or Plus Code.',
+                    textTryStreetCityPlusCode,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -435,7 +449,6 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
       ),
       itemBuilder: (context, index) {
         final place = _places[index];
-        final rating = place.rating;
         return InkWell(
           onTap: () => _selectPlace(place),
           child: Padding(
@@ -486,21 +499,6 @@ class _AutoCompleteTextFieldState extends State<AutoCompleteTextField> {
                     ],
                   ),
                 ),
-                if (rating != null) ...[
-                  const SizedBox(width: AppSpace.xs),
-                  Icon(
-                    Icons.star_rounded,
-                    size: 15,
-                    color: theme.colorScheme.tertiary,
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    rating.toStringAsFixed(1),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

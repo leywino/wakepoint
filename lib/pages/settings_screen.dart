@@ -96,23 +96,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear all data?'),
-        content: const Text(
-          'This removes every saved destination, the active trip and all '
-          'recorded trip history. Your settings are kept. This cannot be '
-          'undone.',
-        ),
+        title: const Text(titleClearAllData),
+        content: const Text(msgClearAllDataConfirmation),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text(btnCancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear data'),
+            child: const Text(buttonClearData),
           ),
         ],
       ),
@@ -452,7 +448,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.fullscreen),
-            title: const Text('Full-screen alarm access'),
+            title: const Text(titleFullScreenAlarmAccess),
             subtitle: const Text(msgOverlayNeededForAlerts),
             trailing: ElevatedButton(
               onPressed: _requestFullScreenPermission,
@@ -482,7 +478,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.history),
-          title: const Text('Trip history'),
+          title: const Text(titleTripHistoryInSettings),
           subtitle: Text(
             history.isEmpty
                 ? 'No trips recorded yet'
@@ -497,7 +493,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.route_outlined),
-          title: const Text('Record route breadcrumbs'),
+          title: const Text(titleRecordRouteBreadcrumbs),
           subtitle: const Text(
             'Stores location points while WakePoint is open. Uses more storage '
             'and battery; off by default.',
@@ -517,7 +513,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.import_export),
-          title: const Text('Data & backup'),
+          title: const Text(titleDataAndBackup),
           subtitle: const Text(
             'Export or import destinations and trip history',
           ),
@@ -539,7 +535,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             'Clear all data',
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-          subtitle: const Text('Remove destinations, active trip and history'),
+          subtitle: const Text(msgRemoveDestinationsActiveTripAndHistory),
           onTap: _confirmClearAllData,
         ),
       ],
@@ -552,15 +548,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.info_outline),
-          title: const Text('WakePoint'),
-          subtitle: const Text('Version $kAppVersion'),
+          title: const Text(titleWakePointInSettings),
+          subtitle: const Text(subtitleVersion),
           trailing: const Icon(Icons.chevron_right),
           onTap: _showAbout,
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.troubleshoot),
-          title: const Text('Diagnostics'),
+          title: const Text(titleDiagnosticsInSettings),
           subtitle: const Text(
             'Capabilities, permissions, recent logs and safe alarm test',
           ),
@@ -578,13 +574,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('About WakePoint'),
+        title: const Text(titleAboutWakePoint),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Version $kAppVersion'),
+              const Text(subtitleVersion),
               const SizedBox(height: s12),
               const Text(
                 'WakePoint stores destinations, settings and trip history on '

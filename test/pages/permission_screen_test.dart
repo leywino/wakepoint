@@ -91,7 +91,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('$permLocation Required'), findsOneWidget);
+    expect(find.text('$eyebrowStep1 $permLocation Required'), findsOneWidget);
     expect(find.text(btnOpenSettings), findsOneWidget);
   });
 }

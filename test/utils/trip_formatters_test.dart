@@ -24,6 +24,24 @@ void main() {
     expect(formatDistanceMeters(1500), '1.5 km');
   });
 
+  test('formats times in 12-hour and 24-hour form', () {
+    expect(formatTripTime(DateTime(2026, 1, 1, 0, 5)), '12:05 AM');
+    expect(formatTripTime(DateTime(2026, 1, 1, 12, 0)), '12:00 PM');
+    expect(formatTripTime(DateTime(2026, 1, 1, 13, 45)), '1:45 PM');
+    expect(
+      formatTripTime(DateTime(2026, 1, 1, 0, 5), use24Hour: true),
+      '00:05',
+    );
+    expect(
+      formatTripTime(DateTime(2026, 1, 1, 12, 0), use24Hour: true),
+      '12:00',
+    );
+    expect(
+      formatTripTime(DateTime(2026, 1, 1, 13, 45), use24Hour: true),
+      '13:45',
+    );
+  });
+
   test('groups trips by day newest first', () {
     final older = DateTime(2026, 1, 1, 8);
     final newer = DateTime(2026, 1, 2, 8);
